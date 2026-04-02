@@ -10,7 +10,7 @@ CREATE TABLE `env_variable` (
   `updated_at` bigint NOT NULL DEFAULT '0' COMMENT 'Update timestamp (milliseconds)',
   `deleted_at` bigint NOT NULL DEFAULT '0' COMMENT 'Soft delete timestamp (milliseconds), 0 means not deleted',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uniq_user_id_key_name` (`user_id`, `key_name`),
+  UNIQUE KEY `uniq_user_id_key_name` (`user_id`, `key_name`, `deleted_at`),
   KEY `idx_user_id` (`user_id`),
   KEY `idx_created_at` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='Environment variable table';

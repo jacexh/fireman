@@ -2,7 +2,6 @@ package application
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 
 	"github.com/samber/oops"
@@ -71,7 +70,7 @@ func NewCommandUpdateEnvVarHandler(repo domain.Repository) *CommandUpdateEnvVarH
 func (h *CommandUpdateEnvVarHandler) Handle(ctx context.Context, cmd *CommandUpdateEnvVar) error {
 	ev, err := h.repo.Get(ctx, cmd.ID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, domain.ErrNotFound) {
 			return ErrEnvVarNotFound
 		}
 		return oops.Wrap(err)
@@ -107,7 +106,7 @@ func NewCommandDeleteEnvVarHandler(repo domain.Repository) *CommandDeleteEnvVarH
 func (h *CommandDeleteEnvVarHandler) Handle(ctx context.Context, cmd *CommandDeleteEnvVar) error {
 	ev, err := h.repo.Get(ctx, cmd.ID)
 	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
+		if errors.Is(err, domain.ErrNotFound) {
 			return ErrEnvVarNotFound
 		}
 		return oops.Wrap(err)

@@ -2,10 +2,13 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/jacexh/fireman/internal/user/domain"
 )
+
+var errNotFound = errors.New("not found")
 
 // --- mock repository ---
 
@@ -20,7 +23,7 @@ func newMockRepository() *mockRepository {
 func (m *mockRepository) Get(ctx context.Context, id string) (*domain.User, error) {
 	u, ok := m.users[id]
 	if !ok {
-		return nil, domain.ErrConcurrentModification // simulate not found
+		return nil, errNotFound
 	}
 	return u, nil
 }
@@ -31,7 +34,7 @@ func (m *mockRepository) GetByEmail(ctx context.Context, email domain.Email) (*d
 			return u, nil
 		}
 	}
-	return nil, domain.ErrIncorrectPassword
+	return nil, errNotFound
 }
 
 func (m *mockRepository) Save(ctx context.Context, user *domain.User) error {

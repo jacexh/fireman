@@ -2,7 +2,6 @@ package persistence
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/samber/oops"
@@ -31,7 +30,7 @@ func (r *envVarRepository) Get(ctx context.Context, id string) (*domain.EnvVaria
 		return nil, oops.Wrap(err)
 	}
 	if !has {
-		return nil, oops.With("id", id).Wrap(sql.ErrNoRows)
+		return nil, domain.ErrNotFound
 	}
 	plaintext, err := r.encryptor.Decrypt(do.EncryptedValue)
 	if err != nil {
