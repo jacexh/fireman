@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
-updated_by: superpowers-memory:rebuild
-triggered_by_plan: "none"
+updated_by: superpowers-memory:update
+triggered_by_plan: "2026-04-03-plan1-backend-foundation.md"
 ---
 
 # Tech Stack
