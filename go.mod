@@ -2,4 +2,21 @@ module github.com/jacexh/fireman
 
 go 1.25.5
 
-require gopkg.in/yaml.v3 v3.0.1
+require (
+	github.com/go-sql-driver/mysql v1.9.3
+	go.uber.org/fx v1.24.0
+	gopkg.in/yaml.v3 v3.0.1
+	xorm.io/xorm v1.3.11
+)
+
+require (
+	filippo.io/edwards25519 v1.1.0 // indirect
+	github.com/goccy/go-json v0.10.5 // indirect
+	github.com/golang/snappy v0.0.4 // indirect
+	github.com/syndtr/goleveldb v1.0.0 // indirect
+	go.uber.org/dig v1.19.0 // indirect
+	go.uber.org/multierr v1.10.0 // indirect
+	go.uber.org/zap v1.26.0 // indirect
+	golang.org/x/sys v0.28.0 // indirect
+	xorm.io/builder v0.3.13 // indirect
+)
