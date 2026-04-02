@@ -51,7 +51,7 @@ Agent 有版本管理（AgentVersion），每个 AgentVersion 绑定一组特定
 │  │ 界面  │ │ 管理  │ │ 管理  │ │ 管理  │ │         │  │
 │  └──────┘ └──────┘ └───────┘ └──────┘ └──────────┘  │
 └───────────────────────┬──────────────────────────────┘
-                        │ ConnectRPC (Unary + Server Stream)
+                        │ REST + WebSocket
 ┌───────────────────────▼──────────────────────────────┐
 │                   Go API Server                       │
 │  ┌──────────┐ ┌───────────┐ ┌──────────────────────┐ │
@@ -89,9 +89,9 @@ Agent 有版本管理（AgentVersion），每个 AgentVersion 绑定一组特定
 
 ### 3.1 通信协议
 
-全栈采用 ConnectRPC，一套 .proto 文件生成前后端代码：
+前端与后端采用 REST + WebSocket，内部服务间采用 gRPC：
 
-- **前端 ↔ API Server**：Connect 协议（HTTP/1.1），Unary RPC 处理 CRUD 操作，Server Stream 处理对话消息实时推送
+- **前端 ↔ API Server**：REST API 处理 CRUD 操作，WebSocket 处理任务对话实时双向通信
 - **API Server ↔ Pod Runner**：gRPC Bidirectional Stream，双向实时转发对话数据
 
 ### 3.2 沙箱 Pod 架构
@@ -248,74 +248,84 @@ Manus 风格双栏布局：
 
 ## 9. API 设计
 
-全部通过 ConnectRPC 定义，核心 Service：
+### 9.1 REST API（前端 ↔ API Server）
 
-```protobuf
-service AuthService {
-  rpc Register(RegisterRequest) returns (RegisterResponse);
-  rpc Login(LoginRequest) returns (LoginResponse);
-}
+```
+认证
+POST   /api/v1/auth/register
+POST   /api/v1/auth/login
 
-service PluginService {
-  rpc ListPlugins(ListPluginsRequest) returns (ListPluginsResponse);
-  rpc CreatePlugin(CreatePluginRequest) returns (Plugin);
-  rpc GetPlugin(GetPluginRequest) returns (Plugin);
-  rpc UpdatePlugin(UpdatePluginRequest) returns (Plugin);
-  rpc DeletePlugin(DeletePluginRequest) returns (Empty);
-  rpc CreatePluginVersion(CreatePluginVersionRequest) returns (PluginVersion);
-  rpc ListPluginVersions(ListPluginVersionsRequest) returns (ListPluginVersionsResponse);
-  rpc SetPluginVisibility(SetVisibilityRequest) returns (Plugin);
-}
+环境变量
+GET    /api/v1/env-vars
+POST   /api/v1/env-vars
+PUT    /api/v1/env-vars/:id
+DELETE /api/v1/env-vars/:id
 
-service AgentService {
-  rpc ListAgents(ListAgentsRequest) returns (ListAgentsResponse);
-  rpc CreateAgent(CreateAgentRequest) returns (Agent);
-  rpc GetAgent(GetAgentRequest) returns (Agent);
-  rpc UpdateAgent(UpdateAgentRequest) returns (Agent);
-  rpc DeleteAgent(DeleteAgentRequest) returns (Empty);
-  rpc CreateAgentVersion(CreateAgentVersionRequest) returns (AgentVersion);
-  rpc ListAgentVersions(ListAgentVersionsRequest) returns (ListAgentVersionsResponse);
-  rpc SetAgentVisibility(SetVisibilityRequest) returns (Agent);
-}
+插件
+GET    /api/v1/plugins
+POST   /api/v1/plugins
+GET    /api/v1/plugins/:id
+PUT    /api/v1/plugins/:id
+DELETE /api/v1/plugins/:id
+POST   /api/v1/plugins/:id/versions
+GET    /api/v1/plugins/:id/versions
+PUT    /api/v1/plugins/:id/visibility
 
-service TaskService {
-  rpc ListTasks(ListTasksRequest) returns (ListTasksResponse);
-  rpc CreateTask(CreateTaskRequest) returns (Task);
-  rpc GetTask(GetTaskRequest) returns (Task);
-  rpc DeleteTask(DeleteTaskRequest) returns (Empty);
-  rpc PauseTask(PauseTaskRequest) returns (Task);
-  rpc ResumeTask(ResumeTaskRequest) returns (Task);
-  rpc StopTask(StopTaskRequest) returns (Task);
-  rpc ListTaskFiles(ListTaskFilesRequest) returns (ListTaskFilesResponse);
-  rpc GetTaskFile(GetTaskFileRequest) returns (TaskFileContent);
-  rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
-  rpc SendMessage(SendMessageRequest) returns (Empty);          // 用户发消息 (Unary)
-  rpc PermissionRespond(PermissionRespondRequest) returns (Empty); // 权限审批 (Unary)
-  rpc Interrupt(InterruptRequest) returns (Empty);               // 中断执行 (Unary)
-  rpc Subscribe(SubscribeRequest) returns (stream TaskEvent);    // 订阅任务事件流 (Server Stream)
-}
+Agent
+GET    /api/v1/agents
+POST   /api/v1/agents
+GET    /api/v1/agents/:id
+PUT    /api/v1/agents/:id
+DELETE /api/v1/agents/:id
+POST   /api/v1/agents/:id/versions
+GET    /api/v1/agents/:id/versions
+PUT    /api/v1/agents/:id/visibility
 
-service MarketplaceService {
-  rpc ListMarketplacePlugins(ListMarketplaceRequest) returns (ListPluginsResponse);
-  rpc ListMarketplaceAgents(ListMarketplaceRequest) returns (ListAgentsResponse);
-  rpc InstallPlugin(InstallRequest) returns (Empty);
-  rpc InstallAgent(InstallRequest) returns (Empty);
-}
+任务
+GET    /api/v1/tasks
+POST   /api/v1/tasks
+GET    /api/v1/tasks/:id
+DELETE /api/v1/tasks/:id
+POST   /api/v1/tasks/:id/pause
+POST   /api/v1/tasks/:id/resume
+POST   /api/v1/tasks/:id/stop
+GET    /api/v1/tasks/:id/files
+GET    /api/v1/tasks/:id/files/*path
+GET    /api/v1/tasks/:id/messages
 
-service EnvVarService {
-  rpc ListEnvVars(ListEnvVarsRequest) returns (ListEnvVarsResponse);
-  rpc CreateEnvVar(CreateEnvVarRequest) returns (EnvVar);
-  rpc UpdateEnvVar(UpdateEnvVarRequest) returns (EnvVar);
-  rpc DeleteEnvVar(DeleteEnvVarRequest) returns (Empty);
-}
+市场
+GET    /api/v1/marketplace/plugins
+GET    /api/v1/marketplace/plugins/:id
+POST   /api/v1/marketplace/plugins/:id/install
+GET    /api/v1/marketplace/agents
+GET    /api/v1/marketplace/agents/:id
+POST   /api/v1/marketplace/agents/:id/install
 ```
 
-### 前端 ↔ API Server
+### 9.2 WebSocket（任务对话实时通信）
 
-- Unary RPC：所有 CRUD 操作 + 用户发消息 / 权限审批 / 中断
-- Server Stream：`Subscribe` RPC 推送 Agent 的实时事件（文本输出、工具调用、权限请求、文件变更等）
+```
+WS     /api/v1/tasks/:id/ws
+```
 
-### API Server ↔ Pod Runner
+WebSocket 消息协议：
+
+```json
+// 客户端 → 服务端
+{"type": "message", "content": "帮我写一个 HTTP server"}
+{"type": "permission_response", "request_id": "xxx", "allowed": true}
+{"type": "interrupt"}
+
+// 服务端 → 客户端
+{"type": "assistant_text", "content": "好的，我来...", "streaming": true}
+{"type": "tool_use", "tool": "Bash", "input": "go mod init", "status": "running"}
+{"type": "tool_result", "tool": "Bash", "output": "...", "status": "done"}
+{"type": "permission_request", "request_id": "xxx", "tool": "Bash", "command": "..."}
+{"type": "file_changed", "path": "/workspace/main.go", "action": "created"}
+{"type": "task_status", "status": "paused"}
+```
+
+### 9.3 gRPC（API Server ↔ Pod Runner）
 
 ```protobuf
 service RunnerService {
@@ -329,9 +339,10 @@ Runner 内部服务，API Server 通过 K8s Service 或 Pod IP 连接。
 
 | 层级 | 技术选型 |
 |------|---------|
-| 前端 | React + TypeScript + @connectrpc/connect-web |
-| 后端 | Go + connectrpc/connect-go |
-| 协议 | ConnectRPC / gRPC (protobuf) |
+| 前端 | React + TypeScript |
+| 后端 | Go |
+| 对外协议 | REST + WebSocket |
+| 内部协议 | gRPC (protobuf) |
 | 数据库 | MySQL |
 | 缓存 | Redis |
 | 对象存储 | S3 / OSS（文件归档） |
