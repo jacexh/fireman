@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -10,6 +11,7 @@ import { TASK_STATUS_LABELS, TASK_STATUS_COLORS } from "@/lib/constants";
 import { cn, formatTimestamp } from "@/lib/utils";
 
 export default function TaskListPage() {
+  const navigate = useNavigate();
   const [cursor, setCursor] = useState<string | undefined>();
   const { data, isLoading } = useTasks({ cursor, limit: 20 });
   const deleteTask = useDeleteTask();
@@ -41,7 +43,15 @@ export default function TaskListPage() {
             <TableBody>
               {data?.data.map((task) => (
                 <TableRow key={task.id}>
-                  <TableCell className="font-medium">{task.name}</TableCell>
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="font-medium text-left hover:underline cursor-pointer"
+                      onClick={() => navigate(`/tasks/${task.id}`)}
+                    >
+                      {task.name}
+                    </button>
+                  </TableCell>
                   <TableCell>
                     <Badge className={cn("text-xs", TASK_STATUS_COLORS[task.status])}>
                       {TASK_STATUS_LABELS[task.status]}
