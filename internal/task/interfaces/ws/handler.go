@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang-jwt/jwt/v5"
@@ -21,6 +22,23 @@ import (
 
 var upgrader = websocket.Upgrader{
 	CheckOrigin: func(r *http.Request) bool { return true },
+}
+
+// connWriter serializes all WebSocket writes through a mutex.
+// The gorilla/websocket library allows only one concurrent writer per connection.
+type connWriter struct {
+	conn *websocket.Conn
+	mu   sync.Mutex
+}
+
+func (cw *connWriter) writeMessage(msg wsOutgoing) error {
+	data, err := json.Marshal(msg)
+	if err != nil {
+		return err
+	}
+	cw.mu.Lock()
+	defer cw.mu.Unlock()
+	return cw.conn.WriteMessage(websocket.TextMessage, data)
 }
 
 // ─── WS message types ───
@@ -76,7 +94,9 @@ func (h *Handler) Register(r chi.Router) {
 }
 
 func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
-	// Authenticate via query param (browser WS doesn't support custom headers)
+	// Token is passed as a query parameter because the browser WebSocket API does not
+	// support custom headers. This means the token will appear in server access logs
+	// and browser history. Use short-lived tokens and HTTPS to mitigate the risk.
 	tokenStr := r.URL.Query().Get("token")
 	if tokenStr == "" {
 		http.Error(w, "missing token", http.StatusUnauthorized)
@@ -133,13 +153,15 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
+	cw := &connWriter{conn: conn}
+
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 
 	client, err := runnerclient.Dial(ctx, runnerAddr)
 	if err != nil {
 		slog.Error("dial runner", slog.Any("error", err))
-		sendWSError(conn, "Failed to connect to runner")
+		cw.writeMessage(wsOutgoing{Type: "task_status", Status: "error", Message: "Failed to connect to runner"})
 		return
 	}
 	defer client.Close()
@@ -147,14 +169,14 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 	stream, err := client.Session(ctx)
 	if err != nil {
 		slog.Error("open session", slog.Any("error", err))
-		sendWSError(conn, "Failed to open session")
+		cw.writeMessage(wsOutgoing{Type: "task_status", Status: "error", Message: "Failed to open session"})
 		return
 	}
 
 	data, err := h.bootstrap.FetchBootstrapData(ctx, userID, taskDTO.AgentVersionID, taskDTO.PluginVersionIDs)
 	if err != nil {
 		slog.Error("fetch bootstrap", slog.Any("error", err))
-		sendWSError(conn, "Failed to load session data")
+		cw.writeMessage(wsOutgoing{Type: "task_status", Status: "error", Message: "Failed to load session data"})
 		return
 	}
 
@@ -191,7 +213,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		},
 	}); err != nil {
 		slog.Error("send start", slog.Any("error", err))
-		sendWSError(conn, "Failed to start session")
+		cw.writeMessage(wsOutgoing{Type: "task_status", Status: "error", Message: "Failed to start session"})
 		return
 	}
 
@@ -200,7 +222,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 		for {
 			resp, err := stream.Recv()
 			if err == io.EOF {
-				sendWSMessage(conn, wsOutgoing{Type: "task_status", Status: "ended"})
+				cw.writeMessage(wsOutgoing{Type: "task_status", Status: "ended"})
 				cancel()
 				return
 			}
@@ -215,7 +237,7 @@ func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
 				if out.Type == "assistant_text" && !out.Streaming {
 					h.persistMessage(ctx, taskID, domain.RoleAssistant, out.Content)
 				}
-				sendWSMessage(conn, *out)
+				cw.writeMessage(*out)
 			}
 		}
 	}()
