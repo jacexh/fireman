@@ -12,6 +12,7 @@ import (
 	"github.com/jacexh/fireman/internal/pkg/database"
 	"github.com/jacexh/fireman/internal/pkg/httpsrv"
 	"github.com/jacexh/fireman/internal/plugin"
+	"github.com/jacexh/fireman/internal/task"
 	"github.com/jacexh/fireman/internal/user"
 )
 
@@ -35,6 +36,7 @@ func main() {
 		envvar.Module,
 		plugin.Module,
 		agent.Module,
+		task.Module,
 	)
 
 	app.Run()
