@@ -230,3 +230,40 @@ func TestUninstallAgent(t *testing.T) {
 		t.Errorf("expected Delete called with %s, got %s", wantID, repo.lastDeleted)
 	}
 }
+
+func TestInstallAgent_Upgrade(t *testing.T) {
+	repo := newMockRepository()
+
+	// Seed an existing installation at av-1
+	existing, _ := domain.NewInstallation("user-1", domain.ResourceTypeAgent, "agent-1", "av-1")
+	_ = repo.Save(context.Background(), existing)
+
+	app := makeApp(repo, &mockResourceValidator{})
+
+	cmd := &application.CommandInstallAgent{
+		UserID:         "user-1",
+		AgentID:        "agent-1",
+		AgentVersionID: "av-2",
+	}
+	if err := app.Commands.InstallAgent.Handle(context.Background(), cmd); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if repo.lastSaved.VersionID != "av-2" {
+		t.Errorf("expected VersionID=av-2 after upgrade, got %s", repo.lastSaved.VersionID)
+	}
+}
+
+func TestInstallAgent_ValidationFails(t *testing.T) {
+	repo := newMockRepository()
+	app := makeApp(repo, &mockResourceValidator{failAgent: true})
+
+	cmd := &application.CommandInstallAgent{
+		UserID:         "user-1",
+		AgentID:        "agent-bad",
+		AgentVersionID: "version-1",
+	}
+	err := app.Commands.InstallAgent.Handle(context.Background(), cmd)
+	if !errors.Is(err, domain.ErrResourceNotFound) {
+		t.Errorf("expected ErrResourceNotFound, got %v", err)
+	}
+}
