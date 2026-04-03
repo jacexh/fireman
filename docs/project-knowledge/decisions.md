@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
+triggered_by_plan: "2026-04-03-plan6-marketplace.md"
 ---
 
 # Decisions
@@ -133,6 +133,26 @@ triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 **Why:** Simplicity. Pod startup is typically fast (< 30s). Async provisioning adds complexity (polling, callbacks, state reconciliation) that isn't justified yet.
 
 **Impact:** The HTTP request may take 10-30 seconds. Frontend should show a loading state. May need to revisit if pod startup becomes slow.
+
+---
+
+## ADR-014: Marketplace as Separate Bounded Context with Cross-Context Infrastructure Reads
+
+**Decision:** The `marketplace` bounded context has its own `Installation` aggregate and query repository. The query repository reads directly from `plugin`, `plugin_version`, `agent`, `agent_version` tables (cross-context, per ADR-011 pattern).
+
+**Why:** Marketplace is a discovery feature spanning two contexts (plugin + agent). Installing creates a reference (not a copy). Cross-context reads in the infrastructure layer are the sanctioned pattern (ADR-011). The `Installation` aggregate only stores the reference metadata.
+
+**Impact:** `marketplace/infrastructure/persistence/query_repository.go` uses raw SQL with LEFT JOINs for install_count and installed-badge queries. Offset+limit pagination (not cursor) used for marketplace listings since results are sorted by dynamic install count.
+
+---
+
+## ADR-015: Install is Idempotent — Re-install Upgrades Version
+
+**Decision:** `POST /marketplace/plugins/:id/install` creates a new Installation if none exists, or upgrades the existing one to the new version if one exists. No separate "upgrade" endpoint.
+
+**Why:** Simpler API surface. The user intent when clicking "install" on a newer version is always "use this version." Having two endpoints (install + upgrade) would require the client to track installation state.
+
+**Impact:** `CommandInstallPlugin` handler does GetByUserAndResource → if found: Upgrade + Save; if not found (ErrInstallationNotFound): NewInstallation + Save.
 
 ---
 

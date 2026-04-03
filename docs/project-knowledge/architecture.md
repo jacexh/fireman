@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
+triggered_by_plan: "2026-04-03-plan6-marketplace.md"
 ---
 
 # Architecture
@@ -18,9 +18,9 @@ triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 
 ## System Overview
 
-Fireman is an enterprise internal Agent platform. The system has two binaries: (1) an **API Server** providing REST + WebSocket endpoints for user auth, env var, plugin, agent, and task management; (2) a **Pod Runner** binary that runs as PID 1 inside K8s pods, managing a Claude Code subprocess via gRPC bidirectional streaming.
+Fireman is an enterprise internal Agent platform. The system has two binaries: (1) an **API Server** providing REST + WebSocket endpoints for user auth, env var, plugin, agent, task, and marketplace management; (2) a **Pod Runner** binary that runs as PID 1 inside K8s pods, managing a Claude Code subprocess via gRPC bidirectional streaming.
 
-Each bounded context (`user`, `envvar`, `plugin`, `agent`, `task`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP/WS interface. The `runner` context (`internal/runner/`) is a separate binary. Shared infrastructure (config, database, HTTP server, K8s client) lives in `internal/pkg/`.
+Each bounded context (`user`, `envvar`, `plugin`, `agent`, `task`, `marketplace`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP/WS interface. The `runner` context (`internal/runner/`) is a separate binary. Shared infrastructure (config, database, HTTP server, K8s client) lives in `internal/pkg/`.
 
 ## Layers
 

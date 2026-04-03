@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
+triggered_by_plan: "2026-04-03-plan6-marketplace.md"
 ---
 
 # Features
@@ -129,8 +129,29 @@ triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 - Two-stage build: Go 1.25.5 alpine → Node 22 alpine
 - Installs Claude Code CLI + copies runner binary
 
+## Implemented (Plan 6 — Marketplace)
+
+### Marketplace (JWT-protected)
+- **GET /api/v1/marketplace/plugins** — List public plugins (search, type filter, sort by install count, offset+limit pagination)
+- **GET /api/v1/marketplace/plugins/:id** — Plugin detail (versions list, install count, installed status for requesting user)
+- **POST /api/v1/marketplace/plugins/:id/install** — Install plugin at specific version (idempotent — upgrades if already installed)
+- **DELETE /api/v1/marketplace/plugins/:id/install** — Uninstall plugin
+- **GET /api/v1/marketplace/agents** — List public agents (search, sort by install count)
+- **GET /api/v1/marketplace/agents/:id** — Agent detail (versions list, install count, installed status)
+- **POST /api/v1/marketplace/agents/:id/install** — Install agent at specific version (idempotent upgrade)
+- **DELETE /api/v1/marketplace/agents/:id/install** — Uninstall agent
+
+### Installation Domain
+- `Installation` aggregate: tracks user→plugin/agent version reference (not a copy)
+- Install locks to a specific version; re-calling install with new version upgrades
+- `Pagination.Total` added to `httpsrv.Pagination` for offset-based pagination
+
+### Cross-Context Marketplace Queries
+- Marketplace query repository reads `plugin`, `plugin_version`, `agent`, `agent_version`, `installation` tables via raw SQL
+- Install count computed via LEFT JOIN subquery
+- "Installed" badge computed per-user via LEFT JOIN on installation table
+
 ## In Progress / Planned
-- **Plan 6:** Marketplace (public Agent/Plugin discovery, install)
 - **Plan 7:** React frontend (Manus-style dual-pane: chat + workspace)
 
 ## Database Schema (implemented)
