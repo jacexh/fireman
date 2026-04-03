@@ -6,6 +6,7 @@ import (
 
 	"go.uber.org/fx"
 
+	"github.com/jacexh/fireman/internal/agent"
 	"github.com/jacexh/fireman/internal/envvar"
 	"github.com/jacexh/fireman/internal/pkg/config"
 	"github.com/jacexh/fireman/internal/pkg/database"
@@ -33,6 +34,7 @@ func main() {
 		user.Module,
 		envvar.Module,
 		plugin.Module,
+		agent.Module,
 	)
 
 	app.Run()
