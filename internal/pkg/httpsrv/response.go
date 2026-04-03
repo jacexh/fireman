@@ -27,6 +27,7 @@ type FieldError struct {
 type Pagination struct {
 	Cursor  string `json:"cursor,omitempty"`
 	HasMore bool   `json:"hasMore"`
+	Total   int64  `json:"total,omitempty"`
 }
 
 type Meta struct {
