@@ -38,13 +38,11 @@ func (r *agentRepository) Get(ctx context.Context, id string) (*domain.Agent, er
 func (r *agentRepository) Save(ctx context.Context, a *domain.Agent) error {
 	do := toAgentDO(a)
 	if a.Version == 0 {
-		do.Version = 1
 		_, err := r.db.Context(ctx).Insert(do)
 		return oops.Wrap(err)
 	}
-	do.Version = a.Version + 1
 	affected, err := r.db.Context(ctx).
-		Where("id = ? AND version = ? AND deleted_at = 0", a.ID, a.Version).
+		Where("id = ? AND deleted_at = 0", a.ID).
 		AllCols().
 		Update(do)
 	if err != nil {
@@ -59,6 +57,7 @@ func (r *agentRepository) Save(ctx context.Context, a *domain.Agent) error {
 func (r *agentRepository) Delete(ctx context.Context, id string) error {
 	now := database.NewTimestamp(time.Now())
 	affected, err := r.db.Context(ctx).
+		NoVersionCheck().
 		Where("id = ? AND deleted_at = 0", id).
 		Cols("deleted_at", "updated_at").
 		Update(&AgentDO{DeletedAt: now, UpdatedAt: now})
@@ -82,7 +81,6 @@ func NewAgentVersionRepository(db *xorm.Engine) domain.AgentVersionRepository {
 func (r *agentVersionRepository) Save(ctx context.Context, av *domain.AgentVersion) error {
 	do := toAgentVersionDO(av)
 	if av.Version == 0 {
-		do.Version = 1
 		_, err := r.db.Context(ctx).Insert(do)
 		if err != nil {
 			return oops.Wrap(err)
@@ -101,9 +99,8 @@ func (r *agentVersionRepository) Save(ctx context.Context, av *domain.AgentVersi
 		}
 		return nil
 	}
-	do.Version = av.Version + 1
 	affected, err := r.db.Context(ctx).
-		Where("id = ? AND version = ? AND deleted_at = 0", av.ID, av.Version).
+		Where("id = ? AND deleted_at = 0", av.ID).
 		AllCols().
 		Update(do)
 	if err != nil {

@@ -37,13 +37,11 @@ func (r *pluginRepository) Get(ctx context.Context, id string) (*domain.Plugin, 
 func (r *pluginRepository) Save(ctx context.Context, p *domain.Plugin) error {
 	do := toPluginDO(p)
 	if p.Version == 0 {
-		do.Version = 1
 		_, err := r.db.Context(ctx).Insert(do)
 		return oops.Wrap(err)
 	}
-	do.Version = p.Version + 1
 	affected, err := r.db.Context(ctx).
-		Where("id = ? AND version = ? AND deleted_at = 0", p.ID, p.Version).
+		Where("id = ? AND deleted_at = 0", p.ID).
 		AllCols().
 		Update(do)
 	if err != nil {
@@ -58,6 +56,7 @@ func (r *pluginRepository) Save(ctx context.Context, p *domain.Plugin) error {
 func (r *pluginRepository) Delete(ctx context.Context, id string) error {
 	now := database.NewTimestamp(time.Now())
 	affected, err := r.db.Context(ctx).
+		NoVersionCheck().
 		Where("id = ? AND deleted_at = 0", id).
 		Cols("deleted_at", "updated_at").
 		Update(&PluginDO{DeletedAt: now, UpdatedAt: now})
@@ -81,13 +80,11 @@ func NewPluginVersionRepository(db *xorm.Engine) domain.PluginVersionRepository 
 func (r *pluginVersionRepository) Save(ctx context.Context, pv *domain.PluginVersion) error {
 	do := toPluginVersionDO(pv)
 	if pv.Version == 0 {
-		do.Version = 1
 		_, err := r.db.Context(ctx).Insert(do)
 		return oops.Wrap(err)
 	}
-	do.Version = pv.Version + 1
 	affected, err := r.db.Context(ctx).
-		Where("id = ? AND version = ? AND deleted_at = 0", pv.ID, pv.Version).
+		Where("id = ? AND deleted_at = 0", pv.ID).
 		AllCols().
 		Update(do)
 	if err != nil {
