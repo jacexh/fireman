@@ -162,10 +162,16 @@ export interface CreateTaskRequest {
   pluginVersionIds: string[];
 }
 
+export enum MessageRole {
+  User = 0,
+  Assistant = 1,
+  System = 2,
+}
+
 export interface Message {
   id: string;
   taskId: string;
-  role: number;
+  role: MessageRole;
   content: string;
   metadata: string;
   createdAt: number;

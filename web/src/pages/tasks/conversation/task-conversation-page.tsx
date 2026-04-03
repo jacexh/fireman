@@ -6,7 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import { useTask } from "@/hooks/use-tasks";
 import { useTaskMessages } from "@/hooks/use-task-messages";
 import { useTaskWebSocket } from "@/hooks/use-task-websocket";
-import { TaskStatus } from "@/types/api";
+import { TaskStatus, MessageRole } from "@/types/api";
 import type { ChatItem } from "@/types/ws";
 import { TASK_STATUS_LABELS, TASK_STATUS_COLORS } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -22,19 +22,21 @@ export default function TaskConversationPage() {
   const { data: history } = useTaskMessages(taskId);
   const ws = useTaskWebSocket(taskId);
 
-  // Auto-connect when task is running
+  // Manage WebSocket connection based on task status
   useEffect(() => {
     if (task?.status === TaskStatus.Running && ws.status === "disconnected") {
       ws.connect();
+    } else if (task?.status !== TaskStatus.Running && ws.status === "connected") {
+      ws.disconnect();
     }
-  }, [task?.status, ws.status, ws.connect]);
+  }, [task?.status, ws.status, ws.connect, ws.disconnect]);
 
   // Convert persisted messages to ChatItem[]
   const historyItems: ChatItem[] = useMemo(() => {
     if (!history) return [];
-    return history.map((msg, i) => ({
-      id: `hist-${i}`,
-      kind: msg.role === 0 ? "user" as const : "assistant" as const,
+    return history.map((msg) => ({
+      id: `hist-${msg.id}`,
+      kind: msg.role === MessageRole.User ? "user" as const : "assistant" as const,
       content: msg.content,
       timestamp: msg.createdAt,
     }));
