@@ -9,9 +9,94 @@ export function useTaskWebSocket(taskId: string) {
   const streamBuf = useRef("");
   const idCounter = useRef(0);
 
-  const nextId = () => `ws-${++idCounter.current}`;
+  const handleIncoming = useCallback((msg: WsIncoming) => {
+    const now = Date.now();
+    switch (msg.type) {
+      case "assistant_text": {
+        if (msg.streaming) {
+          streamBuf.current += msg.content;
+          setStreamingText(streamBuf.current);
+        } else {
+          const content = streamBuf.current + msg.content;
+          streamBuf.current = "";
+          setStreamingText("");
+          setItems((prev) => [
+            ...prev,
+            { id: `ws-${++idCounter.current}`, kind: "assistant", content, timestamp: now },
+          ]);
+        }
+        break;
+      }
+      case "tool_use":
+        setItems((prev) => [
+          ...prev,
+          {
+            id: `ws-${++idCounter.current}`,
+            kind: "tool_use",
+            content: "",
+            tool: msg.tool,
+            input: msg.input,
+            toolStatus: msg.status,
+            timestamp: now,
+          },
+        ]);
+        break;
+      case "tool_result":
+        setItems((prev) => [
+          ...prev,
+          {
+            id: `ws-${++idCounter.current}`,
+            kind: "tool_result",
+            content: "",
+            tool: msg.tool,
+            output: msg.output,
+            toolStatus: msg.status,
+            timestamp: now,
+          },
+        ]);
+        break;
+      case "permission_request":
+        setItems((prev) => [
+          ...prev,
+          {
+            id: `ws-${++idCounter.current}`,
+            kind: "permission_request",
+            content: "",
+            tool: msg.tool,
+            command: msg.command,
+            requestId: msg.requestId,
+            resolved: false,
+            timestamp: now,
+          },
+        ]);
+        break;
+      case "file_changed":
+        setItems((prev) => [
+          ...prev,
+          {
+            id: `ws-${++idCounter.current}`,
+            kind: "status",
+            content: `File ${msg.action}: ${msg.path}`,
+            timestamp: now,
+          },
+        ]);
+        break;
+      case "task_status":
+        setItems((prev) => [
+          ...prev,
+          {
+            id: `ws-${++idCounter.current}`,
+            kind: "status",
+            content: msg.message ?? msg.status,
+            timestamp: now,
+          },
+        ]);
+        break;
+    }
+  }, []);
 
   const connect = useCallback(() => {
+    if (!taskId) return;
     if (wsRef.current) return;
 
     const token = (() => {
@@ -35,7 +120,7 @@ export function useTaskWebSocket(taskId: string) {
 
     ws.onclose = () => {
       wsRef.current = null;
-      setStatus("disconnected");
+      setStatus((prev) => (prev === "error" ? "error" : "disconnected"));
     };
 
     ws.onerror = () => {
@@ -51,7 +136,7 @@ export function useTaskWebSocket(taskId: string) {
       }
       handleIncoming(msg);
     };
-  }, [taskId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [taskId, handleIncoming]);
 
   const disconnect = useCallback(() => {
     if (wsRef.current) {
@@ -73,7 +158,7 @@ export function useTaskWebSocket(taskId: string) {
   const sendMessage = useCallback(
     (content: string) => {
       const item: ChatItem = {
-        id: nextId(),
+        id: `ws-${++idCounter.current}`,
         kind: "user",
         content,
         timestamp: Date.now(),
@@ -82,7 +167,7 @@ export function useTaskWebSocket(taskId: string) {
       send({ type: "message", content });
     },
     [send]
-  ); // eslint-disable-line react-hooks/exhaustive-deps
+  );
 
   const respondPermission = useCallback(
     (requestId: string, allowed: boolean) => {
@@ -101,99 +186,6 @@ export function useTaskWebSocket(taskId: string) {
   const interrupt = useCallback(() => {
     send({ type: "interrupt" });
   }, [send]);
-
-  const handleIncoming = (msg: WsIncoming) => {
-    const now = Date.now();
-
-    switch (msg.type) {
-      case "assistant_text": {
-        if (msg.streaming) {
-          streamBuf.current += msg.content;
-          setStreamingText(streamBuf.current);
-        } else {
-          // Final message — flush accumulated text
-          const content = streamBuf.current + msg.content;
-          streamBuf.current = "";
-          setStreamingText("");
-          setItems((prev) => [
-            ...prev,
-            { id: nextId(), kind: "assistant", content, timestamp: now },
-          ]);
-        }
-        break;
-      }
-
-      case "tool_use":
-        setItems((prev) => [
-          ...prev,
-          {
-            id: nextId(),
-            kind: "tool_use",
-            content: "",
-            tool: msg.tool,
-            input: msg.input,
-            toolStatus: msg.status,
-            timestamp: now,
-          },
-        ]);
-        break;
-
-      case "tool_result":
-        setItems((prev) => [
-          ...prev,
-          {
-            id: nextId(),
-            kind: "tool_result",
-            content: "",
-            tool: msg.tool,
-            output: msg.output,
-            toolStatus: msg.status,
-            timestamp: now,
-          },
-        ]);
-        break;
-
-      case "permission_request":
-        setItems((prev) => [
-          ...prev,
-          {
-            id: nextId(),
-            kind: "permission_request",
-            content: "",
-            tool: msg.tool,
-            command: msg.command,
-            requestId: msg.requestId,
-            resolved: false,
-            timestamp: now,
-          },
-        ]);
-        break;
-
-      case "file_changed":
-        setItems((prev) => [
-          ...prev,
-          {
-            id: nextId(),
-            kind: "status",
-            content: `File ${msg.action}: ${msg.path}`,
-            timestamp: now,
-          },
-        ]);
-        break;
-
-      case "task_status":
-        setItems((prev) => [
-          ...prev,
-          {
-            id: nextId(),
-            kind: "status",
-            content: msg.message ?? msg.status,
-            timestamp: now,
-          },
-        ]);
-        break;
-    }
-  };
 
   return {
     status,
