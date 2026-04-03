@@ -3,15 +3,17 @@ package ws
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/gorilla/websocket"
 
 	pb "github.com/jacexh/fireman/api/runnerpb"
-	"github.com/jacexh/fireman/internal/pkg/httpsrv"
+	"github.com/jacexh/fireman/internal/pkg/config"
 	"github.com/jacexh/fireman/internal/task/application"
 	"github.com/jacexh/fireman/internal/task/domain"
 	"github.com/jacexh/fireman/internal/task/infrastructure/runnerclient"
@@ -50,6 +52,7 @@ type Handler struct {
 	orch      application.Orchestrator
 	bootstrap application.BootstrapFetcher
 	msgRepo   domain.MessageRepository
+	jwtSecret []byte
 }
 
 func NewHandler(
@@ -57,24 +60,52 @@ func NewHandler(
 	orch application.Orchestrator,
 	bootstrap application.BootstrapFetcher,
 	msgRepo domain.MessageRepository,
+	cfg *config.Config,
 ) *Handler {
 	return &Handler{
 		app:       app,
 		orch:      orch,
 		bootstrap: bootstrap,
 		msgRepo:   msgRepo,
+		jwtSecret: []byte(cfg.Auth.JWTSecret),
 	}
 }
 
-func (h *Handler) Register(r chi.Router, auth func(http.Handler) http.Handler) {
-	r.Route("/api/v1/tasks", func(r chi.Router) {
-		r.Use(auth)
-		r.Get("/{id}/ws", h.ServeWS)
-	})
+func (h *Handler) Register(r chi.Router) {
+	r.Get("/api/v1/tasks/{id}/ws", h.ServeWS)
 }
 
 func (h *Handler) ServeWS(w http.ResponseWriter, r *http.Request) {
-	userID := httpsrv.GetUserID(r.Context())
+	// Authenticate via query param (browser WS doesn't support custom headers)
+	tokenStr := r.URL.Query().Get("token")
+	if tokenStr == "" {
+		http.Error(w, "missing token", http.StatusUnauthorized)
+		return
+	}
+
+	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
+		}
+		return h.jwtSecret, nil
+	})
+	if err != nil || !token.Valid {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok {
+		http.Error(w, "invalid claims", http.StatusUnauthorized)
+		return
+	}
+
+	userID, ok := claims["sub"].(string)
+	if !ok || userID == "" {
+		http.Error(w, "invalid subject", http.StatusUnauthorized)
+		return
+	}
+
 	taskID := chi.URLParam(r, "id")
 
 	taskDTO, err := h.app.Queries.GetTask.Handle(r.Context(), taskID, userID)

@@ -68,10 +68,11 @@ var Module = fx.Module(
 		orch application.Orchestrator,
 		bootstrap application.BootstrapFetcher,
 		msgRepo domain.MessageRepository,
+		cfg *config.Config,
 	) *wsHandler.Handler {
-		return wsHandler.NewHandler(app, orch, bootstrap, msgRepo)
+		return wsHandler.NewHandler(app, orch, bootstrap, msgRepo, cfg)
 	}),
-	fx.Invoke(func(h *wsHandler.Handler, srv *httpsrv.Server, cfg *config.Config) {
-		h.Register(srv.Router, httpsrv.AuthRequired(&cfg.Auth))
+	fx.Invoke(func(h *wsHandler.Handler, srv *httpsrv.Server) {
+		h.Register(srv.Router)
 	}),
 )
