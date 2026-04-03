@@ -1,77 +1,70 @@
 ---
 last_updated: 2026-04-03
-updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan7-frontend-foundation.md"
+updated_by: superpowers-memory:rebuild
+triggered_by_plan: "none"
 ---
 
-# Tech Stack
+# Technology Stack
 
-## Languages & Runtime
+## Backend
 
-- **Go 1.25.5** — primary language
-- Module: `github.com/jacexh/fireman`
+| 类别 | 技术 | 版本/说明 |
+|------|------|-----------|
+| 语言 | Go | 1.25.5 |
+| 路由 | chi | v5 |
+| ORM | xorm | MySQL driver |
+| 依赖注入 | uber/fx | Module 模式 |
+| 认证 | JWT HS256 | `golang-jwt/jwt/v5`，24h 过期 |
+| 密码 | bcrypt | `golang.org/x/crypto` |
+| 加密 | AES-256-GCM | 随机 nonce，env var 值加密 |
+| ID 生成 | UUIDv7 | `github.com/google/uuid` |
+| gRPC | protobuf | `google.golang.org/grpc` |
+| WebSocket | gorilla/websocket | connWriter 互斥锁并发保护 |
+| K8s | client-go | Pod/PVC 生命周期管理 |
+| 日志 | slog | 标准库 |
 
-## Key Dependencies
+## Frontend
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `github.com/go-chi/chi/v5` | v5.2.5 | HTTP router |
-| `xorm.io/xorm` | v1.3.11 | ORM (MySQL) |
-| `go.uber.org/fx` | v1.24.0 | Dependency injection / lifecycle |
-| `github.com/golang-jwt/jwt/v5` | v5.3.1 | JWT auth tokens (HS256) |
-| `github.com/google/uuid` | v1.6.0 | UUIDv7 generation |
-| `github.com/samber/oops` | v1.21.0 | Structured error wrapping |
-| `github.com/go-jimu/components` | v0.7.1 | mediator (domain events) |
-| `golang.org/x/crypto` | v0.49.0 | bcrypt password hashing |
-| `github.com/go-sql-driver/mysql` | v1.9.3 | MySQL driver |
-| `gopkg.in/yaml.v3` | v3.0.1 | YAML config parsing |
-| `google.golang.org/grpc` | latest | gRPC framework (Runner ↔ API Server) |
-| `google.golang.org/protobuf` | latest | Protobuf serialization |
-| `github.com/gorilla/websocket` | latest | WebSocket (frontend ↔ API Server) |
-| `k8s.io/client-go` | latest | Kubernetes API client |
+| 类别 | 技术 | 版本/说明 |
+|------|------|-----------|
+| 框架 | React | 19.2.4 |
+| 语言 | TypeScript | 5.x, `erasableSyntaxOnly: true` |
+| 构建 | Vite | 8.0.3, 开发端口 3000 |
+| 路由 | React Router | 7.14.0 |
+| 数据获取 | TanStack React Query | 5.96.1 |
+| 状态管理 | Zustand | 5.0.12, persist middleware |
+| 样式 | Tailwind CSS | 4.2.2 + Vite plugin |
+| 组件库 | Base-UI | 1.3.0 (unstyled) + shadcn 4.1.2 |
+| 图标 | Lucide React | 1.7.0 |
+| 主题 | next-themes | 0.4.6 |
+| Toast | Sonner | 2.0.7 |
 
-## Infrastructure
+**TypeScript 约束**: `erasableSyntaxOnly: true` — 禁止 `enum` 关键字（用 `const + type` 模式），禁止构造函数参数属性。
 
-- **Database:** MySQL (utf8mb4, bigint timestamps, UUIDv7 PKs)
-- **Auth:** JWT HS256 tokens, 24h expiry (configurable)
-- **Encryption:** AES-256-GCM for env variable values
-- **Config:** YAML file at `configs/default.yml`, overridable via `FIREMAN_CONFIG` env var
+## 数据库
 
-## Infrastructure
+| 项目 | 值 |
+|------|-----|
+| 引擎 | MySQL |
+| 字符集 | utf8mb4 |
+| 主键 | varchar(36) UUIDv7 |
+| 时间戳 | bigint 毫秒 |
+| 软删除 | deleted_at bigint (0=活跃) |
+| 乐观锁 | version 字段 (xorm `version` tag) |
+| 表数 | 10 (user, env_variable, plugin, plugin_version, agent, agent_version, agent_version_plugin, task, task_plugin, message) |
 
-- **Database:** MySQL (utf8mb4, bigint timestamps, UUIDv7 PKs)
-- **Container Orchestration:** Kubernetes (client-go for Pod/PVC lifecycle)
-- **Internal Protocol:** gRPC bidirectional streaming (API Server ↔ Pod Runner)
-- **Frontend Protocol:** REST + WebSocket (browser ↔ API Server)
-- **AI Engine:** Claude Code CLI (`--json` mode, sandboxed in K8s pods)
-- **Runner Image:** Two-stage Docker build (Go builder → Node 22 alpine + CC CLI + runner binary)
+## 基础设施
 
-## Build & Run
+| 项目 | 说明 |
+|------|------|
+| 容器 | Docker (两阶段构建: Go alpine + Node 22 alpine) |
+| 编排 | Kubernetes (Pod + PVC) |
+| Runner 镜像 | `fireman/runner:latest` (Node 22 + Claude Code CLI + runner binary) |
+| gRPC 端口 | 50051 |
+| 存储类 | standard, 10Gi |
+| API 代理 | Vite dev proxy `/api` → `localhost:8080` |
 
-```bash
-go build ./cmd/server/     # build API server
-go build ./cmd/runner/     # build runner binary
-make proto                 # regenerate protobuf/gRPC code
-go test ./...              # run all tests
-```
+## 未实现
 
-## Frontend Stack (Plan 7)
-
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `react` | 19 | UI framework |
-| `typescript` | 5 | Type safety |
-| `vite` | 6 | Build tool + dev server |
-| `react-router` | 7 | Client-side routing |
-| `@tanstack/react-query` | 5 | Server state management (API caching, mutations) |
-| `zustand` | 5 | Client state (auth token persistence) |
-| `tailwindcss` | 4 | Utility-first CSS |
-| `shadcn/ui` | latest | Component library (button, input, card, dialog, table, tabs, etc.) |
-| `lucide-react` | latest | Icon library |
-
-**Frontend project:** `web/` directory, served on port 3000 in dev, proxies `/api` to Go server on 8080.
-
-## Future Stack (per design spec, not yet implemented)
-
-- **Cache:** Redis
-- **Object Storage:** S3 / OSS
+- Redis 缓存
+- S3/OSS 文件归档

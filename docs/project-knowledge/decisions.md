@@ -1,161 +1,58 @@
 ---
 last_updated: 2026-04-03
-updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan6-marketplace.md"
+updated_by: superpowers-memory:rebuild
+triggered_by_plan: "none"
 ---
 
-# Decisions
+# Architectural Decision Records
 
-## ADR-001: DDD + Clean Architecture with Vertical Slicing
+## ADR-001: DDD + Clean Architecture + Vertical Slicing
+每个限界上下文 `internal/{context}/` 包含完整四层。选择垂直切片而非水平分层，降低跨模块耦合。
 
-**Decision:** Use DDD bounded contexts with four-layer clean architecture (Domain → Application → Infrastructure → Interface), vertically sliced by context.
+## ADR-002: Repository Save() 语义
+`Save()` 根据 version 字段判断 insert/update。version==0 为新建，>0 为更新。简化应用层代码，避免 Create/Update 分离。
 
-**Why:** The platform has multiple independent domains (user, envvar, plugin, agent, task) that need strong isolation. Vertical slicing prevents accidental coupling. Clean architecture enforces that business logic has no infrastructure dependencies.
+## ADR-003: CQRS — QueryRepository 在 Application 层
+命令仓储（Repository）定义在 domain 层，查询仓储（QueryRepository）定义在 application 层。读模型可跨聚合拼装，不受领域边界约束。
 
-**Status:** Active. Established in `docs/superpowers/specs/2026-04-03-fireman-platform-design.md`.
+## ADR-004: 前端 REST/WS，内部 gRPC
+浏览器通信使用 REST + WebSocket（兼容性好），API Server 与 Runner Pod 之间使用 gRPC 双向流（高性能 + 强类型）。
 
----
+## ADR-005: 软删除 — deleted_at bigint
+所有表（message 除外）使用 `deleted_at bigint` 字段。0=活跃，>0=删除时间戳。唯一索引包含 deleted_at 允许重建同名记录。
 
-## ADR-002: Repository `Save()` Semantics (No Separate Insert/Update)
+## ADR-006: AES-256-GCM 加密
+环境变量值使用 AES-256-GCM 加密存储，随机 nonce 前缀。32 字节密钥来自配置文件。
 
-**Decision:** Repository interface exposes only `Save(ctx, entity)`. Version==0 → insert (sets version to 1). Version>0 → optimistic-lock update (checks version matches, increments).
+## ADR-007: JWT HS256 + 显式算法校验
+使用 HMAC-SHA256 签名 JWT。验证时显式指定 `WithValidMethods(["HS256"])` 防止算法替换攻击。
 
-**Why:** Follows DDD repository pattern. Removes the burden of tracking "is this new or existing?" from the application layer. Optimistic locking prevents lost updates.
+## ADR-008: 领域层使用 time.Time
+领域对象使用 Go 标准 `time.Time`，持久化层负责与 bigint 毫秒互转。避免领域层依赖基础设施类型。
 
-**Impact:** Infrastructure persistence layer must implement the version check. `affected == 0` after update returns `ErrConcurrentModification`.
+## ADR-009: Plugin 双聚合设计
+Plugin（聚合根）和 PluginVersion（实体）分属同一限界上下文但独立仓储。版本内容不可变，支持顺序版本号。Agent 采用相同模式。
 
----
+## ADR-010: xorm version tag 乐观锁
+利用 xorm 内置 `version` tag 自动递增和冲突检测，无需手动 CAS 实现。
 
-## ADR-003: CQRS Split — QueryRepository in Application Layer
+## ADR-011: BootstrapFetcher 跨上下文例外
+Task 启动时需读取 Plugin/Agent/EnvVar 数据组装 BootstrapData。通过基础设施层的 BootstrapFetcher 实现跨上下文读取，领域层不感知。
 
-**Decision:** Write repositories are interfaces in `domain/`; read repositories (QueryRepository) are interfaces in `application/`, returning DTOs directly.
+## ADR-012: 插件通过 gRPC 传输
+Runner Pod 启动时通过 gRPC StartSession 接收插件内容，而非预写入 PVC。简化 PVC 管理，插件内容实时获取。
 
-**Why:** Read paths don't need domain model construction overhead. DTOs are purpose-built for the HTTP response shape. Keeps domain pure.
+## ADR-013: 同步 Pod 配给
+Task.Start() 同步等待 Pod Ready，简化状态管理。未来可改为异步 + 回调。
 
-**Impact:** QueryRepository implementations in infrastructure can bypass domain conversion. No domain entity is constructed on read paths.
+## ADR-014: Marketplace 独立限界上下文
+Installation 聚合根独立于 Plugin/Agent 上下文。通过基础设施层 ResourceValidator 跨上下文校验资源存在性，QueryRepository 直接查询公共资源表。
 
----
+## ADR-015: 安装幂等
+重复安装同一 Plugin/Agent 等同于版本升级（更新 VersionID），无需先卸载再安装。
 
-## ADR-004: REST + WebSocket (not gRPC) for Frontend
+## ADR-016: WebSocket JWT via Query Parameter
+浏览器 WebSocket API 无法发送自定义 HTTP Header。JWT token 通过 `?token=` 查询参数传递。已知风险：token 可能出现在服务器日志中（已在代码中注释标注）。
 
-**Decision:** Frontend ↔ API Server uses REST + WebSocket. Internal Pod Runner ↔ API Server uses gRPC bidirectional stream.
-
-**Why:** REST/WS is simpler for browser clients. gRPC is used internally where performance and streaming matter (CC stdout relay). Design changed from an earlier ConnectRPC proposal. See commit `6d6f3c0`.
-
----
-
-## ADR-005: Soft Delete with `deleted_at` Bigint
-
-**Decision:** All entities use `deleted_at bigint DEFAULT 0`. Value 0 = active, non-zero = deleted (timestamp ms).
-
-**Why:** Preserves audit trail. Allows recovery. Standard MySQL bigint avoids nullable column complexity.
-
-**Impact:** All queries must include `WHERE deleted_at = 0`. Unique indexes must include `deleted_at` column (e.g., `UNIQUE KEY uniq_email (email, deleted_at)`) to allow re-registration after soft delete.
-
----
-
-## ADR-006: AES-256-GCM for EnvVar Encryption
-
-**Decision:** Environment variable values are encrypted at rest using AES-256-GCM with a random nonce per value. Nonce is prepended to ciphertext, base64-encoded for storage.
-
-**Why:** GCM provides authenticated encryption (detects tampering). Random nonce ensures identical plaintexts produce different ciphertexts.
-
-**Impact:** Encryption key must be exactly 32 bytes (configured in `configs/default.yml`). The `Encryptor` interface lives in `application/`; implementation in `infrastructure/crypto/`.
-
----
-
-## ADR-007: JWT HS256 with Explicit Algorithm Validation
-
-**Decision:** JWT tokens use HS256. The auth middleware validates `t.Method.(*jwt.SigningMethodHMAC)` before returning the key.
-
-**Why:** Prevents algorithm confusion attacks (e.g., `alg: none` or RS256 with HMAC key as public key).
-
-**Impact:** Tokens generated by `jwtTokenService` (using `RegisteredClaims`) are validated by `AuthRequired` middleware (using `MapClaims`). Both sides share the secret via config.
-
----
-
-## ADR-008: Domain Uses `time.Time`, Not `database.Timestamp`
-
-**Decision:** Domain layer entities use `time.Time` for all timestamp fields. The infrastructure converter layer handles conversion to/from `database.Timestamp` (int64 ms).
-
-**Why:** Domain layer must have zero non-stdlib imports beyond uuid and mediator. `database.Timestamp` is a persistence concern that belongs in infrastructure. Using `time.Time` keeps the domain pure and consistent across all bounded contexts (user, envvar, plugin).
-
-**Impact:** Every converter must use `database.NewTimestamp(entity.CreatedAt)` when converting to DO, and `do.CreatedAt.ToTime()` when converting to entity. `time.Time{}` (zero value) maps to `database.Timestamp(0)`.
-
----
-
-## ADR-009: Plugin Two-Aggregate Design
-
-**Decision:** `Plugin` and `PluginVersion` are separate aggregates within the `plugin` bounded context, each with their own repository.
-
-**Why:** Plugin is the metadata container (name, description, type, visibility). PluginVersion holds immutable content snapshots. They have independent lifecycles — loading a Plugin should not require loading all versions. Separate repositories keep the persistence layer simple.
-
-**Impact:** Version number assignment is handled in the application layer: `count existing + 1`. The unique index `(plugin_id, version_number, deleted_at)` prevents races.
-
----
-
----
-
-## ADR-010: Delegate Optimistic Locking to xorm `version` Tag
-
-**Decision:** Use xorm's built-in `version` tag on data objects for optimistic locking. Do NOT manually add `WHERE version = ?` conditions or increment version fields in repository code.
-
-**Why:** xorm's `version` tag automatically appends `WHERE version = N` on UPDATE and increments the field, making manual version management redundant. When repository code also manually set `WHERE version = ?`, it caused a double-lock conflict. Worse, for soft-delete operations that passed a partial struct (e.g., `&PluginDO{DeletedAt: now}`), the zero-value `Version=0` caused xorm to add `WHERE version = 0`, which matched no active records — silently failing to delete.
-
-**Impact:** All repository Save() methods use `AllCols().Update(do)` without any manual version condition. All soft-delete Update() calls use `.NoVersionCheck()` since only `deleted_at`/`updated_at` are changing. This applies to `plugin` and `agent` repositories (and any future ones).
-
----
-
-## ADR-011: Cross-Context BootstrapFetcher in Infrastructure Layer
-
-**Decision:** The `BootstrapFetcher` in `internal/task/infrastructure/orchestration/fetcher.go` queries across bounded context tables (agent_version, plugin_version, env_variable) directly via xorm.
-
-**Why:** The Runner needs assembled bootstrap data (system prompt, plugins, env vars) from multiple contexts. Creating cross-context application services would break DDD isolation more than a focused infrastructure query. The fetcher is read-only and purpose-built.
-
-**Impact:** This is the one sanctioned exception to "no cross-context imports." The fetcher queries tables owned by other contexts but does not import their domain/application code.
-
----
-
-## ADR-012: Plugins Sent via gRPC, Not Pre-Populated on PVC
-
-**Decision:** Plugin content is sent to the Runner via the gRPC `StartSession` message. The Runner writes plugin files to a local emptyDir, not the PVC.
-
-**Why:** Avoids the complexity of pre-populating PVC content before pod start. Plugins are small text files (skills, hooks, rules). Sending them inline keeps the provisioning flow simple and atomic.
-
-**Impact:** PVC is used only for the task workspace (`/workspace`). Plugin files go to emptyDir (`/plugins`).
-
----
-
-## ADR-013: Synchronous Pod Provisioning
-
-**Decision:** `POST /tasks/{id}/start` blocks until the K8s pod is ready (with timeout). No async job queue.
-
-**Why:** Simplicity. Pod startup is typically fast (< 30s). Async provisioning adds complexity (polling, callbacks, state reconciliation) that isn't justified yet.
-
-**Impact:** The HTTP request may take 10-30 seconds. Frontend should show a loading state. May need to revisit if pod startup becomes slow.
-
----
-
-## ADR-014: Marketplace as Separate Bounded Context with Cross-Context Infrastructure Reads
-
-**Decision:** The `marketplace` bounded context has its own `Installation` aggregate and query repository. The query repository reads directly from `plugin`, `plugin_version`, `agent`, `agent_version` tables (cross-context, per ADR-011 pattern).
-
-**Why:** Marketplace is a discovery feature spanning two contexts (plugin + agent). Installing creates a reference (not a copy). Cross-context reads in the infrastructure layer are the sanctioned pattern (ADR-011). The `Installation` aggregate only stores the reference metadata.
-
-**Impact:** `marketplace/infrastructure/persistence/query_repository.go` uses raw SQL with LEFT JOINs for install_count and installed-badge queries. Offset+limit pagination (not cursor) used for marketplace listings since results are sorted by dynamic install count.
-
----
-
-## ADR-015: Install is Idempotent — Re-install Upgrades Version
-
-**Decision:** `POST /marketplace/plugins/:id/install` creates a new Installation if none exists, or upgrades the existing one to the new version if one exists. No separate "upgrade" endpoint.
-
-**Why:** Simpler API surface. The user intent when clicking "install" on a newer version is always "use this version." Having two endpoints (install + upgrade) would require the client to track installation state.
-
-**Impact:** `CommandInstallPlugin` handler does GetByUserAndResource → if found: Upgrade + Save; if not found (ErrInstallationNotFound): NewInstallation + Save.
-
----
-
-## Known Issues / Deferred
-
-- **No graceful HTTP shutdown:** `http.ListenAndServe` runs in a goroutine; no `OnStop` fx hook. Should be fixed with `http.Server.Shutdown()` before production.
+## ADR-017: connWriter 互斥锁
+gorilla/websocket 要求单一并发写入者。使用 `connWriter` struct 封装 `sync.Mutex`，所有 WebSocket 写入通过 `cw.writeMessage()` 序列化。

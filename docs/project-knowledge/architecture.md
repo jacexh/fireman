@@ -1,119 +1,219 @@
 ---
 last_updated: 2026-04-03
-updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan6-marketplace.md"
+updated_by: superpowers-memory:rebuild
+triggered_by_plan: "none"
 ---
 
 # Architecture
 
 ## Pattern Overview
 
-**Overall:** DDD + Clean Architecture, vertically sliced by bounded context
+DDD + Clean Architecture with Vertical Slicing。每个限界上下文独立为 `internal/{context}/` 目录，内含四层：
 
-**Key Characteristics:**
-- Four-layer architecture per bounded context: Domain → Application → Infrastructure → Interface
-- CQRS: commands through domain model, queries through QueryRepository returning DTOs
-- Module assembly via `go.uber.org/fx` dependency injection
-- Bounded contexts are fully isolated (no cross-context imports)
+```
+internal/{context}/
+  domain/         ← 聚合根、实体、值对象、领域事件、仓储接口
+  application/    ← 应用服务（Command/Query Handler）
+  infrastructure/ ← 仓储实现、外部集成
+  interfaces/     ← HTTP/WS 处理器
+  {context}.go    ← fx.Module 注册
+```
 
-## System Overview
+## 系统组成
 
-Fireman is an enterprise internal Agent platform. The system has two binaries: (1) an **API Server** providing REST + WebSocket endpoints for user auth, env var, plugin, agent, task, and marketplace management; (2) a **Pod Runner** binary that runs as PID 1 inside K8s pods, managing a Claude Code subprocess via gRPC bidirectional streaming.
+两个二进制：
 
-Each bounded context (`user`, `envvar`, `plugin`, `agent`, `task`, `marketplace`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP/WS interface. The `runner` context (`internal/runner/`) is a separate binary. Shared infrastructure (config, database, HTTP server, K8s client) lives in `internal/pkg/`.
+| 二进制 | 入口 | 职责 |
+|--------|------|------|
+| **API Server** | `cmd/server/main.go` | REST/WS 前端通信 + 资源管理 + K8s 编排 |
+| **Pod Runner** | `cmd/runner/main.go` | gRPC 服务 + Claude Code 子进程管理（运行在 K8s Pod 内） |
 
-## Layers
+依赖注入: `go.uber.org/fx`，每个限界上下文导出 `Module` 变量。
 
-**Domain:**
-- Purpose: Pure business logic, aggregates, value objects, events, repository interfaces
-- Contains: Aggregate roots, value objects, domain errors, event types, write repository interface
-- Location: `internal/<context>/domain/`
-- Depends on: stdlib only (+ uuid, mediator for ID gen and events)
-- Used by: Application layer only
+## 限界上下文 — 聚合根级详解
 
-**Application:**
-- Purpose: Orchestrates domain operations, defines read-side interfaces
-- Contains: Command/query structs, command handlers, QueryRepository interface, DTOs, TokenService/Encryptor interfaces
-- Location: `internal/<context>/application/`
-- Depends on: Domain layer only
-- Used by: Interface layer
+### 1. User (`internal/user/`)
 
-**Infrastructure:**
-- Purpose: Implements application-layer interfaces using external systems
-- Contains: xorm data objects, repository impls, JWT service, AES encryptor
-- Location: `internal/<context>/infrastructure/`
-- Depends on: Application + Domain layers, xorm, jwt, crypto
-- Used by: fx module assembly only
+**聚合根: `User`** (`domain/user.go`)
+- 字段: ID, Username, Email, PasswordHash, Version, CreatedAt, UpdatedAt
+- 方法: `NewUser()`, `PublishEvent()`
+- 值对象: `Email`（SMTP 校验）, `HashedPassword`（bcrypt）
+- 领域事件: `EventUserRegistered`
+- 仓储: `Repository { Get(id), GetByEmail(email), Save(user) }`
 
-**Interface:**
-- Purpose: HTTP/WS handlers, request/response mapping
-- Contains: chi route handlers, WebSocket handlers, error mapping, request structs
-- Location: `internal/<context>/interfaces/http/` and `internal/<context>/interfaces/ws/`
-- Depends on: Application layer, httpsrv helpers
-- Used by: fx module assembly only
+**应用层** (`application/`)
+- `CommandRegisterUserHandler` — 注册（email/username 唯一性校验）
+- `CommandLoginHandler` — 登录（密码验证 + JWT 签发）
+- 外部依赖: `TokenService`（JWT 生成）, `QueryRepository`（唯一性查询）
 
-**Shared Infrastructure (`internal/pkg/`):**
-- `config/` — YAML config loader
-- `database/` — xorm engine factory, Timestamp type (bigint ms)
-- `httpsrv/` — chi server, response envelope, middleware, JWT auth middleware
-- `k8s/` — Kubernetes client factory, PodManager, PVCManager
+**接口层**: POST `/api/v1/auth/register`, POST `/api/v1/auth/login`
 
-## Data Flow
+---
 
-**HTTP Request (e.g., Register User):**
-1. `cmd/server/main.go` starts fx app → chi router serves on `:8080`
-2. `internal/pkg/httpsrv/middleware.go` — Logger → Recovery → RequestID → SecurityHeaders
-3. `internal/user/interfaces/http/handler.go` — decode request, validate fields
-4. `internal/user/application/handler.go` — check duplicates, create domain aggregate, persist, emit events, generate token
-5. `internal/user/domain/user.go` — `NewUser()` enforces invariants, emits `EventUserRegistered`
-6. `internal/user/infrastructure/persistence/repository.go` — `Save()`: Version==0 inserts, Version>0 updates with optimistic lock
-7. Response via `httpsrv.JSON()` using unified envelope `{data, error, pagination, meta}`
+### 2. EnvVar (`internal/envvar/`)
 
-**Task Execution (WebSocket → gRPC → Runner → CC):**
-1. Client connects via WebSocket to `/api/v1/tasks/{id}/ws`
-2. WS handler validates task ownership, gets runner pod address from orchestrator
-3. Handler dials Runner pod via gRPC, sends `StartSession` with bootstrap data (system prompt, plugins, env vars, conversation history)
-4. Runner receives `StartSession`, writes plugin files to disk, starts Claude Code subprocess with `--json` flag
-5. Bidirectional bridge: WS ↔ gRPC stream ↔ CC stdin/stdout
-6. CC JSON events parsed by Runner, converted to gRPC responses, relayed to WS client
+**聚合根: `EnvVariable`** (`domain/envvar.go`)
+- 字段: ID, UserID, Key, Value（明文）, Scope, Version, CreatedAt, UpdatedAt
+- 方法: `NewEnvVariable()`, `UpdateValue()`, `UpdateScope()`
+- 值对象: `Scope`（int: 0=Global, 1=PerTask）
+- 无领域事件
+- 仓储: `Repository { Get(id), Save(ev), Delete(id) }`
 
-**State Management:**
-- MySQL for persistent state (via xorm)
-- K8s pods for ephemeral compute (Runner + Claude Code)
-- PVCs for persistent task workspaces
+**应用层** (`application/`)
+- `CommandCreateEnvVarHandler` — 创建（用户维度 key 唯一性校验）
+- `CommandUpdateEnvVarHandler` — 更新 value & scope（所有权校验）
+- `CommandDeleteEnvVarHandler` — 删除
+- `QueryListEnvVarsHandler` — 列表查询
 
-## Entry Points
+**基础设施层**: `crypto/` — AES-256-GCM 加密（持久化层加密存储）
 
-**API Server:**
-- Location: [`cmd/server/main.go`]
-- Triggers: Process start
-- Responsibilities: Load config, wire fx app (database engine, HTTP server, K8s client, user/envvar/plugin/agent/task modules), run
+**接口层**: CRUD on `/api/v1/env-vars`
 
-**Runner Binary:**
-- Location: [`cmd/runner/main.go`]
-- Triggers: K8s pod start (PID 1)
-- Responsibilities: Start gRPC server, register RunnerService, manage CC subprocess lifecycle
-- Config via env vars: `RUNNER_GRPC_ADDR`, `RUNNER_CC_BINARY`, `RUNNER_WORK_DIR`, `RUNNER_PLUGINS_DIR`
+---
 
-## Error Handling
+### 3. Plugin (`internal/plugin/`)
 
-**Strategy:** Domain errors bubble up through application layer as typed sentinels; interface layer maps them to HTTP status codes
+**聚合根: `Plugin`** (`domain/plugin.go`)
+- 字段: ID, UserID, Name, Description, Type, Visibility, PublishedAt, Version
+- 方法: `NewPlugin()`, `UpdateInfo()`, `Publish()`, `Unpublish()`
+- 值对象: `PluginType`（int8: 0=Skill, 1=Hook, 2=Command, 3=Rule）, `Visibility`（int8: 0=Private, 1=Public）
+- 领域事件: `EventPluginPublished`（仅首次发布触发）
+- 仓储: `Repository { Get(id), Save(plugin), Delete(id) }`
 
-**Patterns:**
-- Domain errors: `errors.New(...)` sentinels in `domain/error.go`
-- Infrastructure errors: wrapped with `github.com/samber/oops`
-- Interface layer: `mapXxxError()` switch on `errors.Is()` → specific HTTP codes
-- `ErrForbidden` maps to 404 NOT_FOUND (prevents resource enumeration)
+**实体: `PluginVersion`** (`domain/plugin_version.go`)
+- 字段: ID, PluginID, VersionNumber（顺序递增）, Content（不可变）
+- 方法: `NewPluginVersion()`
+- 仓储: `PluginVersionRepository { Save(pv), CountByPluginID(id) }`
 
-## Cross-Cutting Concerns
+**应用层**: Plugin CRUD + Version 创建 + Visibility 切换
 
-**Logging:** `log/slog` structured logging (stdlib)
-**Validation:** Domain layer enforces invariants at construction; HTTP layer validates required fields
-**Authentication:** JWT HS256 via `AuthRequired` middleware in `httpsrv/auth.go`; validates signing method explicitly
+**接口层**: CRUD + versions + visibility on `/api/v1/plugins`
 
-## Key Design Decisions
+---
 
-- Repository `Save()` covers both insert (version==0) and update (version>0) — no separate Insert/Update
-- Soft delete via `deleted_at bigint` column; unique indexes include `deleted_at` to allow re-use after soft delete
-- EnvVar values stored as plaintext in domain; AES-GCM encryption is an infrastructure concern only
-- QueryRepository defined in application layer (not domain) — CQRS read path bypasses domain model
+### 4. Agent (`internal/agent/`)
+
+**聚合根: `Agent`** (`domain/agent.go`)
+- 字段: ID, UserID, Name, Description, Icon, Visibility, PublishedAt, Version
+- 方法: `NewAgent()`, `UpdateInfo()`, `Publish()`, `Unpublish()`
+- 领域事件: `EventAgentPublished`（仅首次发布触发）
+- 仓储: `Repository { Get(id), Save(agent), Delete(id) }`
+
+**实体: `AgentVersion`** (`domain/agent_version.go`)
+- 字段: ID, AgentID, VersionNumber, SystemPrompt, PluginVersionIDs[]
+- 不可变内容快照，顺序版本号
+- 仓储: `AgentVersionRepository { Save(av), CountByAgentID(id) }`
+
+**应用层**: Agent CRUD + Version 创建（含系统提示词 + 插件绑定）+ Visibility 切换
+
+**接口层**: CRUD + versions + visibility on `/api/v1/agents`
+
+---
+
+### 5. Task (`internal/task/`)
+
+**聚合根: `Task`** (`domain/task.go`)
+- 字段: ID, UserID, AgentVersionID, Name, Status, PodName, VolumeName, PluginVersionIDs[], ExpiresAt, Version
+- 状态机: Pending(0) → Running(1) → Paused(2)/Completed(3)/Expired(4)
+- 方法: `NewTask()`, `Start(podName, volumeName)`, `Pause()`, `Resume()`, `Stop()`, `Expire()`
+- 领域事件: `EventTaskCreated`
+- 仓储: `Repository { Get(id), Save(task), Delete(id) }`
+
+**实体: `Message`** (`domain/message.go`)
+- 字段: ID, TaskID, Role, Content, Metadata, CreatedAt
+- 值对象: `Role`（int8: 0=User, 1=Assistant, 2=System）
+- 仅追加模式（append-only，无软删除）
+- 仓储: `MessageRepository { Save(msg) }`
+
+**应用层** (`application/`)
+- `CommandCreateTaskHandler` — 创建任务（默认过期时间来自配置）
+- `CommandStartTaskHandler` — 启动任务（K8s Pod/PVC 配给 + Bootstrap 数据获取）
+- `CommandPauseTaskHandler` — 暂停（回收 Pod，保留 PVC）
+- `CommandResumeTaskHandler` — 恢复（重新配给 Pod）
+- `CommandStopTaskHandler` — 停止（清理所有资源）
+- `CommandDeleteTaskHandler` — 删除任务及 K8s 资源
+- 外部依赖: `Orchestrator`（K8s 编排）, `BootstrapFetcher`（跨上下文数据获取）
+
+**基础设施层**:
+- `orchestration/k8s.go` — K8sOrchestrator（Pod/PVC 生命周期管理）
+- `orchestration/fetcher.go` — BootstrapFetcher（跨 plugin/agent/envvar 上下文读取，ADR-011 例外）
+- `runnerclient/client.go` — gRPC 客户端（连接 Runner Pod 的双向流）
+- `persistence/` — TaskRepository, MessageRepository
+
+**接口层**:
+- HTTP: CRUD + 生命周期控制 + 消息查询 on `/api/v1/tasks`
+- **WebSocket**: `/api/v1/tasks/{id}/ws` — 浏览器 ↔ gRPC Runner 双向桥接
+  - `connWriter` 互斥锁保护并发写入
+  - JWT via query parameter（浏览器 WS API 无法发送 Authorization header）
+  - 自动持久化 assistant 消息到 MessageRepository
+
+---
+
+### 6. Marketplace (`internal/marketplace/`)
+
+**聚合根: `Installation`** (`domain/installation.go`)
+- 字段: ID, UserID, ResourceType, ResourceID, VersionID, Version, CreatedAt, UpdatedAt
+- 值对象: `ResourceType`（int8: 0=Plugin, 1=Agent）
+- 方法: `NewInstallation()`, `Upgrade(newVersionID)`
+- 无领域事件
+- 仓储: `Repository { GetByUserAndResource(userID, resourceType, resourceID), Save(inst), Delete(id) }`
+
+**应用层**:
+- Install/Uninstall Plugin/Agent（安装幂等：重复安装 = 版本升级，ADR-015）
+- 外部依赖: `ResourceValidator`（跨上下文校验 plugin/agent 存在性）
+
+**接口层**: Browse + Install/Uninstall on `/api/v1/marketplace/`
+
+---
+
+## 数据流
+
+### REST 请求
+```
+HTTP Request → chi middleware (auth/logging/recovery)
+  → Handler (interfaces/http) → Application Handler (application/)
+    → Domain Logic (domain/) → Repository Interface
+      → xorm Implementation (infrastructure/persistence/)
+```
+
+### Task 会话流（WebSocket ↔ gRPC）
+```
+Browser ↔ WebSocket (/api/v1/tasks/{id}/ws)
+  ↔ connWriter (mutex-protected writes)
+    ↔ gRPC bidirectional stream (RunnerService.Session)
+      ↔ Runner Pod (Claude Code subprocess stdin/stdout)
+```
+
+### 跨上下文通信
+- **BootstrapFetcher** (`task/infrastructure/orchestration/fetcher.go`): Task → Plugin + Agent + EnvVar 数据读取
+- **ResourceValidator** (`marketplace/infrastructure/`): Marketplace → Plugin + Agent 存在性校验
+- 仅通过基础设施层实现，领域层无跨上下文依赖
+
+## 共享基础设施 (`internal/pkg/`)
+
+| 包 | 职责 |
+|---|------|
+| `config/` | YAML 配置加载（ServerConfig, DatabaseConfig, AuthConfig, EncryptionConfig, TaskConfig, KubernetesConfig） |
+| `database/` | xorm 引擎 + 连接池 + Timestamp 辅助 |
+| `httpsrv/` | chi 路由 + JWT 中间件 + 响应辅助（JSON/JSONError/JSONList） |
+| `k8s/` | K8s client-go 封装（PodManager, PVCManager） |
+
+## gRPC 协议 (`api/proto/runner.proto`)
+
+**Service**: `RunnerService.Session` (bidirectional stream)
+
+| SessionRequest 类型 | 说明 |
+|---------------------|------|
+| StartSession | task_id + system_prompt + conversation_history + plugins |
+| UserMessage | content |
+| PermissionResponse | request_id + allowed |
+| Interrupt | 中断当前操作 |
+
+| SessionResponse 类型 | 说明 |
+|----------------------|------|
+| AssistantText | content + streaming flag |
+| ToolUse | tool + input + status |
+| ToolResult | tool + output + status |
+| PermissionRequest | request_id + tool + command |
+| FileChanged | path + action |
+| SessionStatus | status + message |

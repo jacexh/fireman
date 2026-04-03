@@ -1,65 +1,57 @@
 ---
 last_updated: 2026-04-03
-updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
+updated_by: superpowers-memory:rebuild
+triggered_by_plan: "none"
 ---
 
 # Conventions
 
-## Architecture Rules (Hard Constraints)
+## 架构规则
 
-- **Domain layer has zero internal project imports** — only stdlib + uuid/mediator
-- **`database/sql` must not appear in application or domain layers** — infrastructure wraps all DB errors before returning
-- **Repository `Save()` covers insert AND update** — Version==0 means new (insert + set version=1); Version>0 means update with optimistic lock check
-- **QueryRepository is defined in `application/` layer** — not in `domain/`; it returns DTOs, not domain entities
-- **Encryptor/TokenService interfaces live in `application/`** — infrastructure implements them
-- **No cross-bounded-context imports** — `internal/user`, `internal/envvar`, `internal/plugin`, `internal/agent` never import each other (exception: BootstrapFetcher in task infrastructure queries other contexts' tables read-only, see ADR-011)
-- **Domain timestamps use `time.Time`** — converter layer handles `time.Time` ↔ `database.Timestamp` conversion
+1. **领域层零外部依赖**: domain/ 仅依赖 stdlib + uuid + mediator，禁止导入 database/sql 或其他内部包
+2. **仓储 `Save()` 语义**: version==0 → insert, version>0 → update（ADR-002）
+3. **QueryRepository 定义在 application 层**: 与命令仓储分离（CQRS，ADR-003）
+4. **禁止跨限界上下文导入**: 例外仅 BootstrapFetcher 和 ResourceValidator（通过基础设施层实现，ADR-011/014）
+5. **领域时间用 `time.Time`**: 持久化层负责 ↔ bigint 毫秒转换（ADR-008）
+6. **软删除**: 所有表使用 `deleted_at bigint`，0 表示活跃（ADR-005）
+7. **乐观锁**: xorm `version` tag 自动递增
 
-## Database Standards
+## 数据库标准
 
-- **PKs:** `varchar(36)` UUIDv7
-- **Timestamps:** `bigint` milliseconds (via `database.Timestamp` type)
-- **Every table has:** `id`, `version` (optimistic lock), `created_at`, `updated_at`, `deleted_at`
-- **Soft delete:** `deleted_at = 0` means active; all queries filter `WHERE deleted_at = 0`
-- **Unique indexes include `deleted_at`** to allow re-use of values after soft delete (e.g., `UNIQUE KEY uniq_email (email, deleted_at)`)
-- **Charset:** `utf8mb4` everywhere
-- **Binary data:** `varbinary` not `varchar` (e.g., `password_hash varbinary(255)`)
+- 主键: `varchar(36)` UUIDv7
+- 时间戳: `bigint` 毫秒
+- 每张表必须有: id, version, created_at, updated_at, deleted_at
+- 唯一索引包含 deleted_at（允许软删除后重建同名记录）
+- 例外: message 表无 deleted_at（append-only）
 
-## REST API Standards
+## REST API 标准
 
-- **URL format:** kebab-case (`/api/v1/env-vars`, not `/envVars`)
-- **Response envelope:** Always `{data, error, pagination, meta}` — use `httpsrv.JSON()`, `httpsrv.JSONError()`, `httpsrv.JSONList()`
-- **JSON field names:** camelCase (`userId`, `maskedValue`, `requestId`)
-- **HTTP status codes:** 201 Created for POST, 204 No Content for DELETE/PUT success, 409 Conflict for duplicates, 422 for validation failures
-- **ErrForbidden → 404** (not 403) to prevent resource enumeration
+- URL: kebab-case（`/api/v1/env-vars`）
+- 响应信封: `{ data, error, pagination, meta }`
+- JSON 字段: camelCase
+- 状态码: 201 Created, 204 No Content, 409 Conflict, 422 Validation
+- `ErrForbidden` → 404（防止枚举攻击）
 
-## Error Handling
+## 前端标准
 
-- **Domain errors:** Plain `errors.New()` sentinels in `domain/error.go`
-- **Infrastructure errors:** Wrapped with `github.com/samber/oops`
-- **Interface layer:** `mapXxxError()` function per bounded context, uses `errors.Is()` switch
-- **Application errors:** Plain `errors.New()` sentinels (ErrEmailAlreadyExists, ErrKeyAlreadyExists, etc.)
+- TypeScript `erasableSyntaxOnly: true`:
+  - 禁止 `enum` 关键字 → 用 `const + type` 模式
+  - 禁止构造函数参数属性 → 显式字段声明 + 手动赋值
+- 组件库: Base-UI (非 Radix UI):
+  - `DialogTrigger` 用 `render` prop（非 `asChild`）
+  - `Select.onValueChange` 返回 `string | null`，需 null guard
+- Exhaustive switch: 用 `void (item as never)` 而非声明未使用变量
+- API hooks 使用 TanStack React Query，mutation 后 `invalidateQueries`
+- 状态持久化: Zustand persist middleware（auth store → localStorage）
 
-## Go Patterns
+## 测试
 
-- **Compile-time interface checks:** `var _ domain.Repository = (*userRepository)(nil)`
-- **fx module per bounded context:** `var Module = fx.Module("domain.xxx", ...)` in `internal/<context>/<context>.go`
-- **Config:** `TokenExpiry` stored as `string` in config YAML, parsed via `GetTokenExpiry() time.Duration`
-- **Middleware order in chi:** Logger (outermost) → Recovery → RequestID → SecurityHeaders (innermost)
+- TDD 用于 domain + application 层
+- 单元测试使用 in-package mocks
+- 验证命令: `go test ./...`, `go build ./...`, `npm run build`
 
-## Testing
+## Git 提交
 
-- **TDD required** for domain and application layers
-- **Unit tests** use in-package mocks (no external mock frameworks)
-- **Mock errors** for "not found": use a local `errNotFound = errors.New("not found")` — never use wrong domain sentinels
-- **Build verification:** Every task ends with `go build ./...`
-- **Test command:** `go test ./...`
-
-## Workflow
-
-- Plans in `docs/superpowers/plans/`; specs in `docs/superpowers/specs/`
-- Knowledge base in `docs/project-knowledge/`
-- Worktrees in `.worktrees/` (gitignored)
-- Feature branches: `feature/plan<N>-<name>`
-- `go mod tidy` after adding any dependency
+- 格式: `type(scope): message`
+- type: feat, fix, refactor, docs, test
+- scope: 限界上下文名（task, web, plugin 等）
