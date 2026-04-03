@@ -30,6 +30,7 @@ func (h *Handler) Register(r chi.Router, auth func(http.Handler) http.Handler) {
 		r.Delete("/{id}", h.deleteTask)
 		r.Post("/{id}/pause", h.pauseTask)
 		r.Post("/{id}/resume", h.resumeTask)
+		r.Post("/{id}/start", h.startTask)
 		r.Post("/{id}/stop", h.stopTask)
 		r.Get("/{id}/messages", h.listMessages)
 	})
@@ -206,6 +207,22 @@ func (h *Handler) stopTask(w http.ResponseWriter, r *http.Request) {
 	userID := httpsrv.GetUserID(r.Context())
 
 	err := h.app.Commands.StopTask.Handle(r.Context(), &application.CommandStopTask{
+		ID:     id,
+		UserID: userID,
+	})
+	if err != nil {
+		mapTaskError(w, r, err)
+		return
+	}
+
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h *Handler) startTask(w http.ResponseWriter, r *http.Request) {
+	id := chi.URLParam(r, "id")
+	userID := httpsrv.GetUserID(r.Context())
+
+	err := h.app.Commands.StartTask.Handle(r.Context(), &application.CommandStartTask{
 		ID:     id,
 		UserID: userID,
 	})
