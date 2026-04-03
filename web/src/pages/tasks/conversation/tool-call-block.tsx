@@ -18,6 +18,8 @@ export function ToolCallBlock({ item }: Props) {
   return (
     <div className="my-1 rounded-md border text-sm">
       <button
+        type="button"
+        aria-expanded={expanded}
         className="flex w-full items-center gap-2 px-3 py-2 text-left text-muted-foreground hover:bg-muted/50"
         onClick={() => setExpanded(!expanded)}
       >

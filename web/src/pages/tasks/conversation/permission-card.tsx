@@ -24,12 +24,14 @@ export function PermissionCard({ item, onRespond }: Props) {
           {item.resolved === null ? (
             <div className="flex gap-2">
               <Button
+                type="button"
                 size="sm"
                 onClick={() => onRespond(item.requestId, true)}
               >
                 <Check className="mr-1 h-3 w-3" /> Allow
               </Button>
               <Button
+                type="button"
                 size="sm"
                 variant="outline"
                 onClick={() => onRespond(item.requestId, false)}
