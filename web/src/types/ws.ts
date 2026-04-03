@@ -70,21 +70,12 @@ export type WsIncoming =
 
 // ─── UI display items ───
 
-export interface ChatItem {
-  id: string;
-  kind: "user" | "assistant" | "tool_use" | "tool_result" | "permission_request" | "status";
-  content: string;
-  timestamp: number;
-  // tool_use / tool_result fields
-  tool?: string;
-  input?: string;
-  output?: string;
-  toolStatus?: string;
-  // permission_request fields
-  requestId?: string;
-  command?: string;
-  // status
-  resolved?: boolean;
-}
+export type ChatItem =
+  | { id: string; kind: "user"; content: string; timestamp: number }
+  | { id: string; kind: "assistant"; content: string; timestamp: number }
+  | { id: string; kind: "tool_use"; tool: string; input: string; toolStatus: string; timestamp: number; content: string }
+  | { id: string; kind: "tool_result"; tool: string; output: string; toolStatus: string; timestamp: number; content: string }
+  | { id: string; kind: "permission_request"; requestId: string; tool: string; command: string; resolved: boolean; timestamp: number; content: string }
+  | { id: string; kind: "status"; content: string; timestamp: number };
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";

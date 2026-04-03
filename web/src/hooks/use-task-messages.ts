@@ -11,5 +11,6 @@ export function useTaskMessages(taskId: string) {
       return res.data ?? [];
     },
     enabled: !!taskId,
+    staleTime: Infinity,
   });
 }
