@@ -5,10 +5,10 @@ import (
 
 	"github.com/go-jimu/components/mediator"
 	"github.com/google/uuid"
-
-	"github.com/jacexh/fireman/internal/pkg/database"
 )
 
+// Plugin is the aggregate root for plugin management.
+// It stores metadata; actual content lives in PluginVersion.
 type Plugin struct {
 	ID          string
 	UserID      string
@@ -16,18 +16,19 @@ type Plugin struct {
 	Description string
 	Type        PluginType
 	Visibility  Visibility
-	PublishedAt database.Timestamp
+	PublishedAt time.Time // zero value means never published
 	Events      mediator.EventCollection
-	Version     int
-	CreatedAt   database.Timestamp
-	UpdatedAt   database.Timestamp
+	Version     int // optimistic lock token — Infrastructure increments via SQL
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
+// NewPlugin creates a new private plugin owned by userID.
 func NewPlugin(userID, name, description string, typ PluginType) (*Plugin, error) {
 	if name == "" {
 		return nil, ErrEmptyName
 	}
-	now := database.NewTimestamp(time.Now())
+	now := time.Now()
 	return &Plugin{
 		ID:          uuid.Must(uuid.NewV7()).String(),
 		UserID:      userID,
@@ -42,19 +43,23 @@ func NewPlugin(userID, name, description string, typ PluginType) (*Plugin, error
 	}, nil
 }
 
+// UpdateInfo changes the plugin name and description. Name must not be empty.
 func (p *Plugin) UpdateInfo(name, description string) error {
 	if name == "" {
 		return ErrEmptyName
 	}
 	p.Name = name
 	p.Description = description
-	p.UpdatedAt = database.NewTimestamp(time.Now())
+	p.UpdatedAt = time.Now()
 	return nil
 }
 
+// Publish makes the plugin publicly visible.
+// PublishedAt is set only on the first call; subsequent calls are idempotent.
+// Emits EventPluginPublished on first publish only.
 func (p *Plugin) Publish() {
-	if p.PublishedAt == 0 {
-		p.PublishedAt = database.NewTimestamp(time.Now())
+	if p.PublishedAt.IsZero() {
+		p.PublishedAt = time.Now()
 		p.Events.Add(EventPluginPublished{
 			ID:     p.ID,
 			UserID: p.UserID,
@@ -63,10 +68,11 @@ func (p *Plugin) Publish() {
 		})
 	}
 	p.Visibility = VisibilityPublic
-	p.UpdatedAt = database.NewTimestamp(time.Now())
+	p.UpdatedAt = time.Now()
 }
 
+// Unpublish reverts the plugin to private visibility.
 func (p *Plugin) Unpublish() {
 	p.Visibility = VisibilityPrivate
-	p.UpdatedAt = database.NewTimestamp(time.Now())
+	p.UpdatedAt = time.Now()
 }

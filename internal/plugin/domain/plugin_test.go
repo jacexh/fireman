@@ -29,8 +29,8 @@ func TestNewPlugin_Success(t *testing.T) {
 	if p.Version != 0 {
 		t.Errorf("Version = %d, want 0 (new aggregate)", p.Version)
 	}
-	if p.PublishedAt != 0 {
-		t.Errorf("PublishedAt = %d, want 0 (not yet published)", p.PublishedAt)
+	if !p.PublishedAt.IsZero() {
+		t.Error("PublishedAt should be zero (not yet published)")
 	}
 }
 
@@ -47,7 +47,7 @@ func TestPlugin_Publish_FirstTime(t *testing.T) {
 	if p.Visibility != domain.VisibilityPublic {
 		t.Error("Visibility should be public after Publish()")
 	}
-	if p.PublishedAt == 0 {
+	if p.PublishedAt.IsZero() {
 		t.Error("PublishedAt should be set after first Publish()")
 	}
 }

@@ -96,6 +96,9 @@ func (h *Handler) listPlugins(w http.ResponseWriter, r *http.Request) {
 	userID := httpsrv.GetUserID(r.Context())
 
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
 	cursor := r.URL.Query().Get("cursor")
 
 	items, _, err := h.app.Queries.ListPlugins.Handle(r.Context(), &application.QueryListPlugins{

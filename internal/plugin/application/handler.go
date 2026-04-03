@@ -33,9 +33,9 @@ func (h *CommandCreatePluginHandler) Handle(ctx context.Context, cmd *CommandCre
 		Description: p.Description,
 		Type:        p.Type,
 		Visibility:  p.Visibility,
-		PublishedAt: int64(p.PublishedAt),
-		CreatedAt:   int64(p.CreatedAt),
-		UpdatedAt:   int64(p.UpdatedAt),
+		PublishedAt: p.PublishedAt.UnixMilli(),
+		CreatedAt:   p.CreatedAt.UnixMilli(),
+		UpdatedAt:   p.UpdatedAt.UnixMilli(),
 	}, nil
 }
 
@@ -104,7 +104,7 @@ func (h *CommandCreatePluginVersionHandler) Handle(ctx context.Context, cmd *Com
 		PluginID:      pv.PluginID,
 		VersionNumber: pv.VersionNumber,
 		Content:       pv.Content,
-		CreatedAt:     int64(pv.CreatedAt),
+		CreatedAt:     pv.CreatedAt.UnixMilli(),
 	}, nil
 }
 
