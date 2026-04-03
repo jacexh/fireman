@@ -65,7 +65,7 @@ export function useTaskWebSocket(taskId: string) {
             tool: msg.tool,
             command: msg.command,
             requestId: msg.requestId,
-            resolved: false,
+            resolved: null,
             timestamp: now,
           },
         ]);

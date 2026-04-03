@@ -75,7 +75,7 @@ export type ChatItem =
   | { id: string; kind: "assistant"; content: string; timestamp: number }
   | { id: string; kind: "tool_use"; tool: string; input: string; toolStatus: string; timestamp: number; content: string }
   | { id: string; kind: "tool_result"; tool: string; output: string; toolStatus: string; timestamp: number; content: string }
-  | { id: string; kind: "permission_request"; requestId: string; tool: string; command: string; resolved: boolean; timestamp: number; content: string }
+  | { id: string; kind: "permission_request"; requestId: string; tool: string; command: string; resolved: boolean | null; timestamp: number; content: string }
   | { id: string; kind: "status"; content: string; timestamp: number };
 
 export type ConnectionStatus = "disconnected" | "connecting" | "connected" | "error";
