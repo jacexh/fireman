@@ -54,7 +54,7 @@ export default function EnvVarsPage() {
             </div>
             <div className="space-y-2">
               <Label>Scope</Label>
-              <Select value={scope} onValueChange={setScope}>
+              <Select value={scope} onValueChange={(v) => v != null && setScope(v)}>
                 <SelectTrigger className="w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="0">Global</SelectItem>

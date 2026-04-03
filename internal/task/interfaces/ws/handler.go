@@ -332,11 +332,3 @@ func wsToGRPCRequest(msg *wsIncoming) *pb.SessionRequest {
 	}
 }
 
-func sendWSMessage(conn *websocket.Conn, msg wsOutgoing) {
-	data, _ := json.Marshal(msg)
-	conn.WriteMessage(websocket.TextMessage, data)
-}
-
-func sendWSError(conn *websocket.Conn, message string) {
-	sendWSMessage(conn, wsOutgoing{Type: "task_status", Status: "error", Message: message})
-}

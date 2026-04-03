@@ -46,7 +46,7 @@ export default function MarketplacePluginDetailPage() {
             </Button>
           ) : (
             <>
-              <Select value={latestVersionId} onValueChange={setSelectedVersionId}>
+              <Select value={latestVersionId} onValueChange={(v) => v != null && setSelectedVersionId(v)}>
                 <SelectTrigger className="w-28"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {plugin.versions.map((v) => (

@@ -77,7 +77,7 @@ export function ChatPanel({
                 </p>
               );
             default: {
-              const _exhaustive: never = item;
+              void (item as never);
               return null;
             }
           }

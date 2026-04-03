@@ -1,12 +1,14 @@
 import type { ApiEnvelope, ApiError } from "@/types/api";
 
 export class ApiClientError extends Error {
-  constructor(
-    public status: number,
-    public apiError: ApiError
-  ) {
+  status: number;
+  apiError: ApiError;
+
+  constructor(status: number, apiError: ApiError) {
     super(apiError.message);
     this.name = "ApiClientError";
+    this.status = status;
+    this.apiError = apiError;
   }
 }
 
@@ -53,9 +55,9 @@ async function request<T>(
   return envelope;
 }
 
-function buildQuery(params: Record<string, unknown>): string {
+function buildQuery(params: object): string {
   const qs = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
+  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
     if (value !== undefined && value !== null && value !== "") {
       qs.set(key, String(value));
     }
@@ -65,7 +67,7 @@ function buildQuery(params: Record<string, unknown>): string {
 }
 
 export const api = {
-  get: <T>(path: string, params?: Record<string, unknown>) =>
+  get: <T>(path: string, params?: object) =>
     request<T>(`${path}${params ? buildQuery(params) : ""}`),
 
   post: <T>(path: string, body?: unknown) =>

@@ -30,9 +30,7 @@ export function TaskCreateDialog({ onCreated }: Props) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button><Plus className="mr-2 h-4 w-4" /> New Task</Button>
-      </DialogTrigger>
+      <DialogTrigger render={<Button><Plus className="mr-2 h-4 w-4" /> New Task</Button>} />
       <DialogContent>
         <DialogHeader><DialogTitle>Create Task</DialogTitle></DialogHeader>
         <div className="space-y-4">

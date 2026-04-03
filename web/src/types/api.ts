@@ -55,17 +55,11 @@ export interface Plugin {
   updatedAt: number;
 }
 
-export enum PluginType {
-  Skill = 0,
-  Hook = 1,
-  Command = 2,
-  Rule = 3,
-}
+export const PluginType = { Skill: 0, Hook: 1, Command: 2, Rule: 3 } as const;
+export type PluginType = (typeof PluginType)[keyof typeof PluginType];
 
-export enum Visibility {
-  Private = 0,
-  Public = 1,
-}
+export const Visibility = { Private: 0, Public: 1 } as const;
+export type Visibility = (typeof Visibility)[keyof typeof Visibility];
 
 export interface CreatePluginRequest {
   name: string;
@@ -134,13 +128,8 @@ export interface CreateAgentVersionRequest {
 }
 
 // ===== 任务 =====
-export enum TaskStatus {
-  Pending = 0,
-  Running = 1,
-  Paused = 2,
-  Completed = 3,
-  Expired = 4,
-}
+export const TaskStatus = { Pending: 0, Running: 1, Paused: 2, Completed: 3, Expired: 4 } as const;
+export type TaskStatus = (typeof TaskStatus)[keyof typeof TaskStatus];
 
 export interface Task {
   id: string;
@@ -162,11 +151,8 @@ export interface CreateTaskRequest {
   pluginVersionIds: string[];
 }
 
-export enum MessageRole {
-  User = 0,
-  Assistant = 1,
-  System = 2,
-}
+export const MessageRole = { User: 0, Assistant: 1, System: 2 } as const;
+export type MessageRole = (typeof MessageRole)[keyof typeof MessageRole];
 
 export interface Message {
   id: string;

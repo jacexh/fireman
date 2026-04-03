@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Card, CardContent } from "@/components/ui/card";
 import { Search, Download, Check } from "lucide-react";
 import { useMarketplacePlugins } from "@/hooks/use-marketplace";
+import { PluginType } from "@/types/api";
 import { PLUGIN_TYPE_LABELS } from "@/lib/constants";
 
 export default function MarketplacePluginsPage() {
@@ -17,7 +18,7 @@ export default function MarketplacePluginsPage() {
 
   const params = {
     search: search || undefined,
-    type: type !== "all" ? Number(type) : undefined,
+    type: type !== "all" ? Number(type) as PluginType : undefined,
     offset,
     limit,
   };
@@ -31,7 +32,7 @@ export default function MarketplacePluginsPage() {
           <Input placeholder="Search plugins..." value={search}
             onChange={(e) => { setSearch(e.target.value); setOffset(0); }} className="pl-10" />
         </div>
-        <Select value={type} onValueChange={(v) => { setType(v); setOffset(0); }}>
+        <Select value={type} onValueChange={(v) => { if (v != null) { setType(v); setOffset(0); } }}>
           <SelectTrigger className="w-36"><SelectValue placeholder="All types" /></SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All types</SelectItem>
