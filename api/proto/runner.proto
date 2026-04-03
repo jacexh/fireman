@@ -1,0 +1,91 @@
+syntax = "proto3";
+
+package runner.v1;
+
+option go_package = "github.com/jacexh/fireman/api/runnerpb";
+
+service RunnerService {
+  rpc Session(stream SessionRequest) returns (stream SessionResponse);
+}
+
+message SessionRequest {
+  oneof payload {
+    StartSession start = 1;
+    UserMessage user_message = 2;
+    PermissionResponse permission_response = 3;
+    Interrupt interrupt = 4;
+  }
+}
+
+message StartSession {
+  string task_id = 1;
+  string system_prompt = 2;
+  repeated ConversationMessage conversation_history = 3;
+  repeated PluginFile plugins = 4;
+}
+
+message ConversationMessage {
+  string role = 1;
+  string content = 2;
+}
+
+message PluginFile {
+  string name = 1;
+  string type = 2;
+  string content = 3;
+}
+
+message UserMessage {
+  string content = 1;
+}
+
+message PermissionResponse {
+  string request_id = 1;
+  bool allowed = 2;
+}
+
+message Interrupt {}
+
+message SessionResponse {
+  oneof payload {
+    AssistantText assistant_text = 1;
+    ToolUse tool_use = 2;
+    ToolResult tool_result = 3;
+    PermissionRequest permission_request = 4;
+    FileChanged file_changed = 5;
+    SessionStatus session_status = 6;
+  }
+}
+
+message AssistantText {
+  string content = 1;
+  bool streaming = 2;
+}
+
+message ToolUse {
+  string tool = 1;
+  string input = 2;
+  string status = 3;
+}
+
+message ToolResult {
+  string tool = 1;
+  string output = 2;
+  string status = 3;
+}
+
+message PermissionRequest {
+  string request_id = 1;
+  string tool = 2;
+  string command = 3;
+}
+
+message FileChanged {
+  string path = 1;
+  string action = 2;
+}
+
+message SessionStatus {
+  string status = 1;
+  string message = 2;
+}
