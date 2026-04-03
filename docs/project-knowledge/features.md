@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
+triggered_by_plan: "2026-04-03-plan3-agent-management.md"
 ---
 
 # Features
@@ -51,8 +51,32 @@ triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
 - Version number: auto-incremented per plugin (count existing + 1)
 - Content: Markdown for skill/command/rule, shell for hook
 
+## Implemented (Plan 3 — Agent Management)
+
+### Agent CRUD (JWT-protected)
+- **GET /api/v1/agents** — List user's agents (cursor-based pagination)
+- **POST /api/v1/agents** — Create agent (name, description, icon)
+- **GET /api/v1/agents/{id}** — Get agent detail
+- **PUT /api/v1/agents/{id}** — Update name/description/icon
+- **DELETE /api/v1/agents/{id}** — Soft-delete agent
+- **PUT /api/v1/agents/{id}/visibility** — Toggle private (0) / public (1)
+- Visibility: private by default; `Publish()` sets `published_at` on first call only
+- Authorization: Only owner can modify (ErrNotOwner → 404 to prevent enumeration)
+- Domain event: `EventAgentPublished` emitted on first publish
+
+### Agent Version Management (JWT-protected)
+- **POST /api/v1/agents/{id}/versions** — Create new version (system prompt + plugin bindings)
+- **GET /api/v1/agents/{id}/versions** — List all versions (ordered by version_number ASC)
+- Version number: auto-incremented per agent (count existing + 1)
+- Plugin bindings: stored in `agent_version_plugin` junction table; loaded per version in list query
+- Version content (system prompt) is immutable once created
+
+### Database Schema (agent context)
+- `agent` table: id, user_id, name, description, icon, visibility, published_at, version, timestamps, deleted_at
+- `agent_version` table: id, agent_id, version_number, system_prompt, version, timestamps, deleted_at
+- `agent_version_plugin` table: id, agent_version_id, plugin_version_id, created_at (junction, no soft delete)
+
 ## In Progress / Planned (from spec `docs/superpowers/specs/2026-04-03-fireman-platform-design.md`)
-- **Plan 3:** Agent management (system prompt + plugin bindings; versioned)
 - **Plan 4:** Task & Sandbox management (K8s Pod lifecycle, pause/resume)
 - **Plan 5:** Pod Runner (Go binary as PID 1; forks Claude Code; gRPC bidirectional stream)
 - **Plan 6:** Marketplace (public Agent/Plugin discovery, install)

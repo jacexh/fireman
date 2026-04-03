@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
+triggered_by_plan: "2026-04-03-plan3-agent-management.md"
 ---
 
 # Decisions
@@ -94,7 +94,18 @@ triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
 
 ---
 
+---
+
+## ADR-010: Delegate Optimistic Locking to xorm `version` Tag
+
+**Decision:** Use xorm's built-in `version` tag on data objects for optimistic locking. Do NOT manually add `WHERE version = ?` conditions or increment version fields in repository code.
+
+**Why:** xorm's `version` tag automatically appends `WHERE version = N` on UPDATE and increments the field, making manual version management redundant. When repository code also manually set `WHERE version = ?`, it caused a double-lock conflict. Worse, for soft-delete operations that passed a partial struct (e.g., `&PluginDO{DeletedAt: now}`), the zero-value `Version=0` caused xorm to add `WHERE version = 0`, which matched no active records — silently failing to delete.
+
+**Impact:** All repository Save() methods use `AllCols().Update(do)` without any manual version condition. All soft-delete Update() calls use `.NoVersionCheck()` since only `deleted_at`/`updated_at` are changing. This applies to `plugin` and `agent` repositories (and any future ones).
+
+---
+
 ## Known Issues / Deferred
 
 - **No graceful HTTP shutdown:** `http.ListenAndServe` runs in a goroutine; no `OnStop` fx hook. Should be fixed with `http.Server.Shutdown()` before production.
-- **Task 14 (smoke test) not runnable:** MySQL not available in the dev environment. Manual verification needed when MySQL is set up.
