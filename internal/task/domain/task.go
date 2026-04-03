@@ -73,11 +73,12 @@ func (t *Task) Pause() error {
 	return nil
 }
 
-func (t *Task) Resume() error {
+func (t *Task) Resume(podName string) error {
 	if t.Status != StatusPaused {
 		return ErrInvalidStatusTransition
 	}
 	t.Status = StatusRunning
+	t.PodName = podName
 	t.UpdatedAt = time.Now()
 	return nil
 }

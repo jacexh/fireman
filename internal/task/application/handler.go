@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/go-jimu/components/mediator"
@@ -50,8 +51,46 @@ func (h *CommandCreateTaskHandler) Handle(ctx context.Context, cmd *CommandCreat
 	}, nil
 }
 
+type CommandStartTaskHandler struct {
+	repo      domain.Repository
+	orch      Orchestrator
+	bootstrap BootstrapFetcher
+}
+
+func (h *CommandStartTaskHandler) Handle(ctx context.Context, cmd *CommandStartTask) error {
+	t, err := h.repo.Get(ctx, cmd.ID)
+	if err != nil {
+		return err
+	}
+	if t.UserID != cmd.UserID {
+		return domain.ErrNotOwner
+	}
+
+	data, err := h.bootstrap.FetchBootstrapData(ctx, t.UserID, t.AgentVersionID, t.PluginVersionIDs)
+	if err != nil {
+		return oops.Wrap(err)
+	}
+
+	podName, volumeName, err := h.orch.Provision(ctx, t.ID, data.EnvVars)
+	if err != nil {
+		return oops.Wrap(err)
+	}
+
+	if err = t.Start(podName, volumeName); err != nil {
+		h.orch.Cleanup(ctx, t.ID)
+		return err
+	}
+
+	if err = h.repo.Save(ctx, t); err != nil {
+		h.orch.Cleanup(ctx, t.ID)
+		return oops.Wrap(err)
+	}
+	return nil
+}
+
 type CommandDeleteTaskHandler struct {
 	repo domain.Repository
+	orch Orchestrator
 }
 
 func (h *CommandDeleteTaskHandler) Handle(ctx context.Context, cmd *CommandDeleteTask) error {
@@ -62,11 +101,18 @@ func (h *CommandDeleteTaskHandler) Handle(ctx context.Context, cmd *CommandDelet
 	if t.UserID != cmd.UserID {
 		return domain.ErrNotOwner
 	}
-	return h.repo.Delete(ctx, cmd.ID)
+	if err = h.repo.Delete(ctx, cmd.ID); err != nil {
+		return err
+	}
+	if err = h.orch.Cleanup(ctx, t.ID); err != nil {
+		slog.Error("cleanup failed", slog.Any("error", err), slog.String("task_id", t.ID))
+	}
+	return nil
 }
 
 type CommandPauseTaskHandler struct {
 	repo domain.Repository
+	orch Orchestrator
 }
 
 func (h *CommandPauseTaskHandler) Handle(ctx context.Context, cmd *CommandPauseTask) error {
@@ -83,11 +129,16 @@ func (h *CommandPauseTaskHandler) Handle(ctx context.Context, cmd *CommandPauseT
 	if err = h.repo.Save(ctx, t); err != nil {
 		return oops.Wrap(err)
 	}
+	if err = h.orch.Deprovision(ctx, t.ID); err != nil {
+		slog.Error("deprovision pod failed", slog.Any("error", err), slog.String("task_id", t.ID))
+	}
 	return nil
 }
 
 type CommandResumeTaskHandler struct {
-	repo domain.Repository
+	repo      domain.Repository
+	orch      Orchestrator
+	bootstrap BootstrapFetcher
 }
 
 func (h *CommandResumeTaskHandler) Handle(ctx context.Context, cmd *CommandResumeTask) error {
@@ -98,7 +149,18 @@ func (h *CommandResumeTaskHandler) Handle(ctx context.Context, cmd *CommandResum
 	if t.UserID != cmd.UserID {
 		return domain.ErrNotOwner
 	}
-	if err = t.Resume(); err != nil {
+
+	data, err := h.bootstrap.FetchBootstrapData(ctx, t.UserID, t.AgentVersionID, t.PluginVersionIDs)
+	if err != nil {
+		return oops.Wrap(err)
+	}
+
+	podName, err := h.orch.Reprovision(ctx, t.ID, t.VolumeName, data.EnvVars)
+	if err != nil {
+		return oops.Wrap(err)
+	}
+
+	if err = t.Resume(podName); err != nil {
 		return err
 	}
 	if err = h.repo.Save(ctx, t); err != nil {
@@ -109,6 +171,7 @@ func (h *CommandResumeTaskHandler) Handle(ctx context.Context, cmd *CommandResum
 
 type CommandStopTaskHandler struct {
 	repo domain.Repository
+	orch Orchestrator
 }
 
 func (h *CommandStopTaskHandler) Handle(ctx context.Context, cmd *CommandStopTask) error {
@@ -124,6 +187,9 @@ func (h *CommandStopTaskHandler) Handle(ctx context.Context, cmd *CommandStopTas
 	}
 	if err = h.repo.Save(ctx, t); err != nil {
 		return oops.Wrap(err)
+	}
+	if err = h.orch.Deprovision(ctx, t.ID); err != nil {
+		slog.Error("deprovision pod failed", slog.Any("error", err), slog.String("task_id", t.ID))
 	}
 	return nil
 }

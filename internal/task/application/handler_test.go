@@ -59,12 +59,46 @@ func (m *mockQueryRepo) ListMessages(_ context.Context, _, _ string) ([]*applica
 	return nil, nil
 }
 
-func makeApp(repo *mockTaskRepo) *application.Application {
-	return application.NewApplication(repo, &mockMsgRepo{}, &mockQueryRepo{}, 7*24*time.Hour)
+type mockOrchestrator struct{}
+
+func (m *mockOrchestrator) Provision(ctx context.Context, taskID string, envVars map[string]string) (string, string, error) {
+	return "pod-" + taskID, "pvc-" + taskID, nil
+}
+func (m *mockOrchestrator) Deprovision(ctx context.Context, taskID string) error { return nil }
+func (m *mockOrchestrator) Reprovision(ctx context.Context, taskID, volumeName string, envVars map[string]string) (string, error) {
+	return "pod-new-" + taskID, nil
+}
+func (m *mockOrchestrator) Cleanup(ctx context.Context, taskID string) error { return nil }
+func (m *mockOrchestrator) GetRunnerAddr(ctx context.Context, podName string) (string, error) {
+	return podName + ":50051", nil
+}
+
+type mockBootstrapFetcher struct{}
+
+func (m *mockBootstrapFetcher) FetchBootstrapData(ctx context.Context, userID, agentVersionID string, extraPluginVersionIDs []string) (*application.BootstrapData, error) {
+	return &application.BootstrapData{
+		SystemPrompt: "You are helpful.",
+		EnvVars:      map[string]string{},
+	}, nil
+}
+
+func makeApp() *application.Application {
+	return application.NewApplication(
+		&mockTaskRepo{},
+		&mockMsgRepo{},
+		&mockQueryRepo{},
+		24*time.Hour,
+		&mockOrchestrator{},
+		&mockBootstrapFetcher{},
+	)
+}
+
+func makeAppWithRepo(repo *mockTaskRepo) *application.Application {
+	return application.NewApplication(repo, &mockMsgRepo{}, &mockQueryRepo{}, 7*24*time.Hour, &mockOrchestrator{}, &mockBootstrapFetcher{})
 }
 
 func TestCreateTask_Success(t *testing.T) {
-	app := makeApp(&mockTaskRepo{})
+	app := makeApp()
 	result, err := app.Commands.CreateTask.Handle(context.Background(), &application.CommandCreateTask{
 		UserID:           "user-1",
 		AgentVersionID:   "av-1",
@@ -83,7 +117,7 @@ func TestCreateTask_Success(t *testing.T) {
 }
 
 func TestCreateTask_EmptyName(t *testing.T) {
-	app := makeApp(&mockTaskRepo{})
+	app := makeApp()
 	_, err := app.Commands.CreateTask.Handle(context.Background(), &application.CommandCreateTask{
 		UserID:         "user-1",
 		AgentVersionID: "av-1",
@@ -97,7 +131,7 @@ func TestCreateTask_EmptyName(t *testing.T) {
 func TestDeleteTask_Success(t *testing.T) {
 	existing, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
 	existing.Version = 1
-	app := makeApp(&mockTaskRepo{task: existing})
+	app := makeAppWithRepo(&mockTaskRepo{task: existing})
 
 	err := app.Commands.DeleteTask.Handle(context.Background(), &application.CommandDeleteTask{
 		ID:     existing.ID,
@@ -111,7 +145,7 @@ func TestDeleteTask_Success(t *testing.T) {
 func TestDeleteTask_NotOwner(t *testing.T) {
 	existing, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
 	existing.Version = 1
-	app := makeApp(&mockTaskRepo{task: existing})
+	app := makeAppWithRepo(&mockTaskRepo{task: existing})
 
 	err := app.Commands.DeleteTask.Handle(context.Background(), &application.CommandDeleteTask{
 		ID:     existing.ID,
@@ -127,7 +161,7 @@ func TestPauseTask_Success(t *testing.T) {
 	existing.Version = 1
 	existing.Start("pod-1", "vol-1")
 	repo := &mockTaskRepo{task: existing}
-	app := makeApp(repo)
+	app := makeAppWithRepo(repo)
 
 	err := app.Commands.PauseTask.Handle(context.Background(), &application.CommandPauseTask{
 		ID:     existing.ID,
@@ -144,7 +178,7 @@ func TestPauseTask_Success(t *testing.T) {
 func TestPauseTask_InvalidTransition(t *testing.T) {
 	existing, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
 	existing.Version = 1
-	app := makeApp(&mockTaskRepo{task: existing})
+	app := makeAppWithRepo(&mockTaskRepo{task: existing})
 
 	err := app.Commands.PauseTask.Handle(context.Background(), &application.CommandPauseTask{
 		ID:     existing.ID,
@@ -161,7 +195,7 @@ func TestResumeTask_Success(t *testing.T) {
 	existing.Start("pod-1", "vol-1")
 	existing.Pause()
 	repo := &mockTaskRepo{task: existing}
-	app := makeApp(repo)
+	app := makeAppWithRepo(repo)
 
 	err := app.Commands.ResumeTask.Handle(context.Background(), &application.CommandResumeTask{
 		ID:     existing.ID,
@@ -180,7 +214,7 @@ func TestStopTask_FromRunning(t *testing.T) {
 	existing.Version = 1
 	existing.Start("pod-1", "vol-1")
 	repo := &mockTaskRepo{task: existing}
-	app := makeApp(repo)
+	app := makeAppWithRepo(repo)
 
 	err := app.Commands.StopTask.Handle(context.Background(), &application.CommandStopTask{
 		ID:     existing.ID,
@@ -200,7 +234,7 @@ func TestStopTask_FromPaused(t *testing.T) {
 	existing.Start("pod-1", "vol-1")
 	existing.Pause()
 	repo := &mockTaskRepo{task: existing}
-	app := makeApp(repo)
+	app := makeAppWithRepo(repo)
 
 	err := app.Commands.StopTask.Handle(context.Background(), &application.CommandStopTask{
 		ID:     existing.ID,
@@ -218,7 +252,7 @@ func TestStopTask_NotOwner(t *testing.T) {
 	existing, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
 	existing.Version = 1
 	existing.Start("pod-1", "vol-1")
-	app := makeApp(&mockTaskRepo{task: existing})
+	app := makeAppWithRepo(&mockTaskRepo{task: existing})
 
 	err := app.Commands.StopTask.Handle(context.Background(), &application.CommandStopTask{
 		ID:     existing.ID,
@@ -226,5 +260,25 @@ func TestStopTask_NotOwner(t *testing.T) {
 	})
 	if !errors.Is(err, domain.ErrNotOwner) {
 		t.Errorf("err = %v, want ErrNotOwner", err)
+	}
+}
+
+func TestStartTask(t *testing.T) {
+	app := makeApp()
+	dto, err := app.Commands.CreateTask.Handle(context.Background(), &application.CommandCreateTask{
+		UserID:         "user-1",
+		AgentVersionID: "av-1",
+		Name:           "test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = app.Commands.StartTask.Handle(context.Background(), &application.CommandStartTask{
+		ID:     dto.ID,
+		UserID: "user-1",
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

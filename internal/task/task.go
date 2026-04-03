@@ -21,8 +21,10 @@ var Module = fx.Module(
 		msgRepo domain.MessageRepository,
 		qr application.QueryRepository,
 		cfg *config.Config,
+		orch application.Orchestrator,
+		bootstrap application.BootstrapFetcher,
 	) *application.Application {
-		return application.NewApplication(repo, msgRepo, qr, cfg.Task.GetDefaultExpiry())
+		return application.NewApplication(repo, msgRepo, qr, cfg.Task.GetDefaultExpiry(), orch, bootstrap)
 	}),
 	fx.Provide(handler.NewHandler),
 	fx.Invoke(func(h *handler.Handler, srv *httpsrv.Server, cfg *config.Config) {

@@ -115,12 +115,15 @@ func TestTask_Resume(t *testing.T) {
 	task, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
 	task.Start("pod", "vol")
 	task.Pause()
-	err := task.Resume()
+	err := task.Resume("pod-resumed")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if task.Status != domain.StatusRunning {
 		t.Errorf("Status = %d, want StatusRunning", task.Status)
+	}
+	if task.PodName != "pod-resumed" {
+		t.Errorf("PodName = %q, want %q", task.PodName, "pod-resumed")
 	}
 	if task.VolumeName != "vol" {
 		t.Errorf("VolumeName = %q, want %q (preserved across pause/resume)", task.VolumeName, "vol")
@@ -129,7 +132,7 @@ func TestTask_Resume(t *testing.T) {
 
 func TestTask_Resume_InvalidFromPending(t *testing.T) {
 	task, _ := domain.NewTask("user-1", "av-1", "name", nil, time.Hour)
-	err := task.Resume()
+	err := task.Resume("any-pod")
 	if err != domain.ErrInvalidStatusTransition {
 		t.Errorf("err = %v, want ErrInvalidStatusTransition", err)
 	}

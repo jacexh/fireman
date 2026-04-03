@@ -1,5 +1,10 @@
 package application
 
+type CommandStartTask struct {
+	ID     string
+	UserID string
+}
+
 type CommandCreateTask struct {
 	UserID           string
 	AgentVersionID   string
