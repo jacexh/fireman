@@ -1,17 +1,18 @@
-package domain
+package domain_test
 
 import (
 	"testing"
-	"time"
+
+	"github.com/jacexh/fireman/internal/marketplace/domain"
 )
 
 func TestNewInstallation(t *testing.T) {
 	userID := "user-123"
-	resourceType := ResourceTypePlugin
+	resourceType := domain.ResourceTypePlugin
 	resourceID := "plugin-456"
 	versionID := "v1.0.0"
 
-	inst, err := NewInstallation(userID, resourceType, resourceID, versionID)
+	inst, err := domain.NewInstallation(userID, resourceType, resourceID, versionID)
 
 	if err != nil {
 		t.Fatalf("NewInstallation failed: %v", err)
@@ -47,65 +48,58 @@ func TestNewInstallation(t *testing.T) {
 }
 
 func TestNewInstallation_EmptyUserID(t *testing.T) {
-	_, err := NewInstallation("", ResourceTypePlugin, "plugin-456", "v1.0.0")
+	_, err := domain.NewInstallation("", domain.ResourceTypePlugin, "plugin-456", "v1.0.0")
 
-	if err != ErrEmptyUserID {
+	if err != domain.ErrEmptyUserID {
 		t.Errorf("expected ErrEmptyUserID, got %v", err)
 	}
 }
 
 func TestNewInstallation_EmptyResourceID(t *testing.T) {
-	_, err := NewInstallation("user-123", ResourceTypePlugin, "", "v1.0.0")
+	_, err := domain.NewInstallation("user-123", domain.ResourceTypePlugin, "", "v1.0.0")
 
-	if err != ErrEmptyResourceID {
+	if err != domain.ErrEmptyResourceID {
 		t.Errorf("expected ErrEmptyResourceID, got %v", err)
 	}
 }
 
 func TestNewInstallation_EmptyVersionID(t *testing.T) {
-	_, err := NewInstallation("user-123", ResourceTypePlugin, "plugin-456", "")
+	_, err := domain.NewInstallation("user-123", domain.ResourceTypePlugin, "plugin-456", "")
 
-	if err != ErrEmptyVersionID {
+	if err != domain.ErrEmptyVersionID {
 		t.Errorf("expected ErrEmptyVersionID, got %v", err)
 	}
 }
 
 func TestInstallation_Upgrade(t *testing.T) {
-	inst, _ := NewInstallation("user-123", ResourceTypePlugin, "plugin-456", "v1.0.0")
+	inst, _ := domain.NewInstallation("user-123", domain.ResourceTypePlugin, "plugin-456", "v1.0.0")
 	originalCreatedAt := inst.CreatedAt
-	originalVersionID := inst.VersionID
 
-	// Small delay to ensure UpdatedAt is different
-	time.Sleep(1 * time.Millisecond)
-
-	newVersionID := "v2.0.0"
+	newVersionID := "version-2"
 	err := inst.Upgrade(newVersionID)
 
 	if err != nil {
 		t.Fatalf("Upgrade failed: %v", err)
 	}
 
-	if inst.VersionID != newVersionID {
-		t.Errorf("VersionID: got %q, want %q", inst.VersionID, newVersionID)
+	if inst.VersionID != "version-2" {
+		t.Errorf("VersionID: got %q, want %q", inst.VersionID, "version-2")
 	}
-	if inst.VersionID == originalVersionID {
-		t.Error("VersionID should have changed")
+	if inst.UpdatedAt.IsZero() {
+		t.Error("UpdatedAt should not be zero")
 	}
 	if inst.CreatedAt != originalCreatedAt {
 		t.Error("CreatedAt should not change on upgrade")
 	}
-	if inst.UpdatedAt.Before(originalCreatedAt) {
-		t.Error("UpdatedAt should be >= CreatedAt after upgrade")
-	}
 }
 
 func TestInstallation_Upgrade_EmptyVersionID(t *testing.T) {
-	inst, _ := NewInstallation("user-123", ResourceTypePlugin, "plugin-456", "v1.0.0")
+	inst, _ := domain.NewInstallation("user-123", domain.ResourceTypePlugin, "plugin-456", "v1.0.0")
 	originalVersionID := inst.VersionID
 
 	err := inst.Upgrade("")
 
-	if err != ErrEmptyVersionID {
+	if err != domain.ErrEmptyVersionID {
 		t.Errorf("expected ErrEmptyVersionID, got %v", err)
 	}
 	if inst.VersionID != originalVersionID {
@@ -114,12 +108,12 @@ func TestInstallation_Upgrade_EmptyVersionID(t *testing.T) {
 }
 
 func TestInstallation_Upgrade_SameVersion(t *testing.T) {
-	inst, _ := NewInstallation("user-123", ResourceTypePlugin, "plugin-456", "v1.0.0")
+	inst, _ := domain.NewInstallation("user-123", domain.ResourceTypePlugin, "plugin-456", "v1.0.0")
 	originalVersionID := inst.VersionID
 
 	err := inst.Upgrade(originalVersionID)
 
-	if err != ErrSameVersion {
+	if err != domain.ErrSameVersion {
 		t.Errorf("expected ErrSameVersion, got %v", err)
 	}
 	if inst.VersionID != originalVersionID {

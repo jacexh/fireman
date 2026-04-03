@@ -3,6 +3,7 @@ package domain
 import (
 	"time"
 
+	"github.com/go-jimu/components/mediator"
 	"github.com/google/uuid"
 )
 
@@ -22,6 +23,7 @@ type Installation struct {
 	ResourceID   string // plugin_id or agent_id
 	VersionID    string // plugin_version_id or agent_version_id
 	Version      int    // optimistic lock token
+	Events       mediator.EventCollection
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -47,6 +49,7 @@ func NewInstallation(userID string, resourceType ResourceType, resourceID, versi
 		ResourceID:   resourceID,
 		VersionID:    versionID,
 		Version:      0,
+		Events:       mediator.NewEventCollection(),
 		CreatedAt:    now,
 		UpdatedAt:    now,
 	}, nil
