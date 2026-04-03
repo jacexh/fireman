@@ -1,0 +1,50 @@
+package persistence
+
+import (
+	"github.com/go-jimu/components/mediator"
+
+	"github.com/jacexh/fireman/internal/plugin/domain"
+)
+
+func toPluginEntity(do *PluginDO) *domain.Plugin {
+	return &domain.Plugin{
+		ID:          do.ID,
+		UserID:      do.UserID,
+		Name:        do.Name,
+		Description: do.Description,
+		Type:        domain.PluginType(do.Type),
+		Visibility:  domain.Visibility(do.Visibility),
+		PublishedAt: do.PublishedAt,
+		Events:      mediator.NewEventCollection(),
+		Version:     do.Version,
+		CreatedAt:   do.CreatedAt,
+		UpdatedAt:   do.UpdatedAt,
+	}
+}
+
+func toPluginDO(p *domain.Plugin) *PluginDO {
+	return &PluginDO{
+		ID:          p.ID,
+		UserID:      p.UserID,
+		Name:        p.Name,
+		Description: p.Description,
+		Type:        int8(p.Type),
+		Visibility:  int8(p.Visibility),
+		PublishedAt: p.PublishedAt,
+		Version:     p.Version,
+		CreatedAt:   p.CreatedAt,
+		UpdatedAt:   p.UpdatedAt,
+	}
+}
+
+func toPluginVersionDO(pv *domain.PluginVersion) *PluginVersionDO {
+	return &PluginVersionDO{
+		ID:            pv.ID,
+		PluginID:      pv.PluginID,
+		VersionNumber: pv.VersionNumber,
+		Content:       pv.Content,
+		Version:       pv.Version,
+		CreatedAt:     pv.CreatedAt,
+		UpdatedAt:     pv.UpdatedAt,
+	}
+}
