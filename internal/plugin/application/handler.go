@@ -2,12 +2,20 @@ package application
 
 import (
 	"context"
+	"time"
 
 	"github.com/go-jimu/components/mediator"
 	"github.com/samber/oops"
 
 	"github.com/jacexh/fireman/internal/plugin/domain"
 )
+
+func timeToMilli(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.UnixMilli()
+}
 
 // ─── Command Handlers ───
 
@@ -33,9 +41,9 @@ func (h *CommandCreatePluginHandler) Handle(ctx context.Context, cmd *CommandCre
 		Description: p.Description,
 		Type:        p.Type,
 		Visibility:  p.Visibility,
-		PublishedAt: p.PublishedAt.UnixMilli(),
-		CreatedAt:   p.CreatedAt.UnixMilli(),
-		UpdatedAt:   p.UpdatedAt.UnixMilli(),
+		PublishedAt: timeToMilli(p.PublishedAt),
+		CreatedAt:   timeToMilli(p.CreatedAt),
+		UpdatedAt:   timeToMilli(p.UpdatedAt),
 	}, nil
 }
 
@@ -104,7 +112,7 @@ func (h *CommandCreatePluginVersionHandler) Handle(ctx context.Context, cmd *Com
 		PluginID:      pv.PluginID,
 		VersionNumber: pv.VersionNumber,
 		Content:       pv.Content,
-		CreatedAt:     pv.CreatedAt.UnixMilli(),
+		CreatedAt:     timeToMilli(pv.CreatedAt),
 	}, nil
 }
 

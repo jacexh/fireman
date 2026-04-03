@@ -10,7 +10,7 @@ type UserDO struct {
 	Version      int                `xorm:"'version'"`
 	CreatedAt    database.Timestamp `xorm:"'created_at'"`
 	UpdatedAt    database.Timestamp `xorm:"'updated_at'"`
-	DeletedAt    database.Timestamp `xorm:"'deleted_at' deleted"`
+	DeletedAt    database.Timestamp `xorm:"'deleted_at'"`
 }
 
 func (UserDO) TableName() string {

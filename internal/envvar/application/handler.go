@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/samber/oops"
 
@@ -54,6 +55,8 @@ func (h *CommandCreateEnvVarHandler) Handle(ctx context.Context, cmd *CommandCre
 		Key:         ev.Key,
 		MaskedValue: "••••••••",
 		Scope:       ev.Scope.String(),
+		CreatedAt:   ev.CreatedAt.Format(time.RFC3339),
+		UpdatedAt:   ev.UpdatedAt.Format(time.RFC3339),
 	}, nil
 }
 
