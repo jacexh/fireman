@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan6-marketplace.md"
+triggered_by_plan: "2026-04-03-plan7-frontend-foundation.md"
 ---
 
 # Features
@@ -151,8 +151,28 @@ triggered_by_plan: "2026-04-03-plan6-marketplace.md"
 - Install count computed via LEFT JOIN subquery
 - "Installed" badge computed per-user via LEFT JOIN on installation table
 
+## Implemented (Plan 7 — Frontend Foundation)
+
+### React SPA (`web/`)
+- Vite + React 19 + TypeScript project with Tailwind CSS v4 + shadcn/ui components
+- API client layer (`web/src/lib/api-client.ts`) — typed fetch wrapper, auto JWT injection from Zustand auth store, unified error handling via `ApiClientError`
+- Zustand auth store with localStorage persistence; AuthGuard route component
+
+### Pages Implemented
+- **Login / Register** — email+password forms with error display
+- **Plugin Management** — list (cursor pagination), create/edit form, detail page with inline version creation
+- **Agent Management** — list, create/edit, detail with version creation (system prompt + plugin bindings)
+- **Task List** — cursor-paginated table with lifecycle controls (start/pause/resume/stop), create dialog (agent version ID + optional plugins)
+- **Marketplace** — tab-based Plugins/Agents browsing with search, type filter, offset pagination, install/uninstall, version picker
+- **Settings (Env Vars)** — CRUD table with masked values, scope selector, inline add form
+- **Sidebar Layout** — persistent nav (Tasks, Agents, Plugins, Marketplace, Settings) with active state highlighting
+
+### Routing
+- React Router v7 with nested routes under AuthGuard + AppLayout
+- Vite dev proxy: `/api` → `localhost:8080` (no CORS needed in dev)
+
 ## In Progress / Planned
-- **Plan 7:** React frontend (Manus-style dual-pane: chat + workspace)
+- **Plan 8:** Task conversation page (WebSocket streaming, dual-pane chat + workspace)
 
 ## Database Schema (implemented)
 

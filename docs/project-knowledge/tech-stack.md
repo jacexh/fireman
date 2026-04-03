@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
+triggered_by_plan: "2026-04-03-plan7-frontend-foundation.md"
 ---
 
 # Tech Stack
@@ -55,8 +55,23 @@ make proto                 # regenerate protobuf/gRPC code
 go test ./...              # run all tests
 ```
 
+## Frontend Stack (Plan 7)
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `react` | 19 | UI framework |
+| `typescript` | 5 | Type safety |
+| `vite` | 6 | Build tool + dev server |
+| `react-router` | 7 | Client-side routing |
+| `@tanstack/react-query` | 5 | Server state management (API caching, mutations) |
+| `zustand` | 5 | Client state (auth token persistence) |
+| `tailwindcss` | 4 | Utility-first CSS |
+| `shadcn/ui` | latest | Component library (button, input, card, dialog, table, tabs, etc.) |
+| `lucide-react` | latest | Icon library |
+
+**Frontend project:** `web/` directory, served on port 3000 in dev, proxies `/api` to Go server on 8080.
+
 ## Future Stack (per design spec, not yet implemented)
 
-- **Frontend:** React + TypeScript
 - **Cache:** Redis
 - **Object Storage:** S3 / OSS
