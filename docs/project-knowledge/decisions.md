@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan3-agent-management.md"
+triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 ---
 
 # Decisions
@@ -103,6 +103,36 @@ triggered_by_plan: "2026-04-03-plan3-agent-management.md"
 **Why:** xorm's `version` tag automatically appends `WHERE version = N` on UPDATE and increments the field, making manual version management redundant. When repository code also manually set `WHERE version = ?`, it caused a double-lock conflict. Worse, for soft-delete operations that passed a partial struct (e.g., `&PluginDO{DeletedAt: now}`), the zero-value `Version=0` caused xorm to add `WHERE version = 0`, which matched no active records — silently failing to delete.
 
 **Impact:** All repository Save() methods use `AllCols().Update(do)` without any manual version condition. All soft-delete Update() calls use `.NoVersionCheck()` since only `deleted_at`/`updated_at` are changing. This applies to `plugin` and `agent` repositories (and any future ones).
+
+---
+
+## ADR-011: Cross-Context BootstrapFetcher in Infrastructure Layer
+
+**Decision:** The `BootstrapFetcher` in `internal/task/infrastructure/orchestration/fetcher.go` queries across bounded context tables (agent_version, plugin_version, env_variable) directly via xorm.
+
+**Why:** The Runner needs assembled bootstrap data (system prompt, plugins, env vars) from multiple contexts. Creating cross-context application services would break DDD isolation more than a focused infrastructure query. The fetcher is read-only and purpose-built.
+
+**Impact:** This is the one sanctioned exception to "no cross-context imports." The fetcher queries tables owned by other contexts but does not import their domain/application code.
+
+---
+
+## ADR-012: Plugins Sent via gRPC, Not Pre-Populated on PVC
+
+**Decision:** Plugin content is sent to the Runner via the gRPC `StartSession` message. The Runner writes plugin files to a local emptyDir, not the PVC.
+
+**Why:** Avoids the complexity of pre-populating PVC content before pod start. Plugins are small text files (skills, hooks, rules). Sending them inline keeps the provisioning flow simple and atomic.
+
+**Impact:** PVC is used only for the task workspace (`/workspace`). Plugin files go to emptyDir (`/plugins`).
+
+---
+
+## ADR-013: Synchronous Pod Provisioning
+
+**Decision:** `POST /tasks/{id}/start` blocks until the K8s pod is ready (with timeout). No async job queue.
+
+**Why:** Simplicity. Pod startup is typically fast (< 30s). Async provisioning adds complexity (polling, callbacks, state reconciliation) that isn't justified yet.
+
+**Impact:** The HTTP request may take 10-30 seconds. Frontend should show a loading state. May need to revisit if pod startup becomes slow.
 
 ---
 

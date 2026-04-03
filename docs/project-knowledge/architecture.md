@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan3-agent-management.md"
+triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 ---
 
 # Architecture
@@ -18,7 +18,9 @@ triggered_by_plan: "2026-04-03-plan3-agent-management.md"
 
 ## System Overview
 
-Fireman is an enterprise internal Agent platform. The backend is a Go API server providing REST endpoints for user authentication, environment variable management, plugin management, and agent management. Each bounded context (`user`, `envvar`, `plugin`, `agent`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP interface. Shared infrastructure (config, database, HTTP server) lives in `internal/pkg/`.
+Fireman is an enterprise internal Agent platform. The system has two binaries: (1) an **API Server** providing REST + WebSocket endpoints for user auth, env var, plugin, agent, and task management; (2) a **Pod Runner** binary that runs as PID 1 inside K8s pods, managing a Claude Code subprocess via gRPC bidirectional streaming.
+
+Each bounded context (`user`, `envvar`, `plugin`, `agent`, `task`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP/WS interface. The `runner` context (`internal/runner/`) is a separate binary. Shared infrastructure (config, database, HTTP server, K8s client) lives in `internal/pkg/`.
 
 ## Layers
 
@@ -44,9 +46,9 @@ Fireman is an enterprise internal Agent platform. The backend is a Go API server
 - Used by: fx module assembly only
 
 **Interface:**
-- Purpose: HTTP handlers, request/response mapping
-- Contains: chi route handlers, error mapping, request structs
-- Location: `internal/<context>/interfaces/http/`
+- Purpose: HTTP/WS handlers, request/response mapping
+- Contains: chi route handlers, WebSocket handlers, error mapping, request structs
+- Location: `internal/<context>/interfaces/http/` and `internal/<context>/interfaces/ws/`
 - Depends on: Application layer, httpsrv helpers
 - Used by: fx module assembly only
 
@@ -54,6 +56,7 @@ Fireman is an enterprise internal Agent platform. The backend is a Go API server
 - `config/` — YAML config loader
 - `database/` — xorm engine factory, Timestamp type (bigint ms)
 - `httpsrv/` — chi server, response envelope, middleware, JWT auth middleware
+- `k8s/` — Kubernetes client factory, PodManager, PVCManager
 
 ## Data Flow
 
@@ -66,16 +69,31 @@ Fireman is an enterprise internal Agent platform. The backend is a Go API server
 6. `internal/user/infrastructure/persistence/repository.go` — `Save()`: Version==0 inserts, Version>0 updates with optimistic lock
 7. Response via `httpsrv.JSON()` using unified envelope `{data, error, pagination, meta}`
 
+**Task Execution (WebSocket → gRPC → Runner → CC):**
+1. Client connects via WebSocket to `/api/v1/tasks/{id}/ws`
+2. WS handler validates task ownership, gets runner pod address from orchestrator
+3. Handler dials Runner pod via gRPC, sends `StartSession` with bootstrap data (system prompt, plugins, env vars, conversation history)
+4. Runner receives `StartSession`, writes plugin files to disk, starts Claude Code subprocess with `--json` flag
+5. Bidirectional bridge: WS ↔ gRPC stream ↔ CC stdin/stdout
+6. CC JSON events parsed by Runner, converted to gRPC responses, relayed to WS client
+
 **State Management:**
 - MySQL for persistent state (via xorm)
-- No in-memory state; stateless request handling
+- K8s pods for ephemeral compute (Runner + Claude Code)
+- PVCs for persistent task workspaces
 
 ## Entry Points
 
-**HTTP Server:**
+**API Server:**
 - Location: [`cmd/server/main.go`]
 - Triggers: Process start
-- Responsibilities: Load config, wire fx app (database engine, HTTP server, user module, envvar module, plugin module, agent module), run
+- Responsibilities: Load config, wire fx app (database engine, HTTP server, K8s client, user/envvar/plugin/agent/task modules), run
+
+**Runner Binary:**
+- Location: [`cmd/runner/main.go`]
+- Triggers: K8s pod start (PID 1)
+- Responsibilities: Start gRPC server, register RunnerService, manage CC subprocess lifecycle
+- Config via env vars: `RUNNER_GRPC_ADDR`, `RUNNER_CC_BINARY`, `RUNNER_WORK_DIR`, `RUNNER_PLUGINS_DIR`
 
 ## Error Handling
 

@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan3-agent-management.md"
+triggered_by_plan: "2026-04-03-plan5-pod-runner.md"
 ---
 
 # Features
@@ -76,9 +76,60 @@ triggered_by_plan: "2026-04-03-plan3-agent-management.md"
 - `agent_version` table: id, agent_id, version_number, system_prompt, version, timestamps, deleted_at
 - `agent_version_plugin` table: id, agent_version_id, plugin_version_id, created_at (junction, no soft delete)
 
-## In Progress / Planned (from spec `docs/superpowers/specs/2026-04-03-fireman-platform-design.md`)
-- **Plan 4:** Task & Sandbox management (K8s Pod lifecycle, pause/resume)
-- **Plan 5:** Pod Runner (Go binary as PID 1; forks Claude Code; gRPC bidirectional stream)
+## Implemented (Plan 4 — Task Management)
+
+### Task CRUD (JWT-protected)
+- **GET /api/v1/tasks** — List user's tasks (cursor-based pagination)
+- **POST /api/v1/tasks** — Create task (name, agent_version_id, plugin_version_ids)
+- **GET /api/v1/tasks/{id}** — Get task detail
+- **DELETE /api/v1/tasks/{id}** — Soft-delete task
+- **POST /api/v1/tasks/{id}/start** — Start task (provisions K8s pod)
+- **POST /api/v1/tasks/{id}/pause** — Pause task (deprovisions pod, preserves PVC)
+- **POST /api/v1/tasks/{id}/resume** — Resume task (reprovisions pod)
+- **POST /api/v1/tasks/{id}/stop** — Stop task (deprovisions pod)
+- Task state machine: Created → Running → Paused → Running / Stopped; Created → Stopped
+- Messages: persisted per task with role (user/assistant) and content
+
+### Task Messages
+- **GET /api/v1/tasks/{id}/messages** — List task messages (cursor-based pagination)
+- Messages persisted during WebSocket sessions (user input + assistant responses)
+
+## Implemented (Plan 5 — Pod Runner)
+
+### Runner Binary (`cmd/runner/main.go`)
+- Go binary running as PID 1 inside K8s pods
+- Manages Claude Code subprocess lifecycle (fork, stdin/stdout piping, SIGINT/SIGKILL)
+- Parses CC `--json` event stream (assistant, tool_use, tool_result, permission_request, file_changed)
+- gRPC `RunnerService.Session` — bidirectional streaming RPC
+
+### K8s Orchestration
+- Pod provisioning: creates PVC + Pod with runner image, waits for ready
+- Pod deprovisioning: deletes pod (PVC preserved for resume)
+- Full cleanup: deletes both pod and PVC
+- Orchestrator interface in application layer; K8s implementation in infrastructure
+
+### WebSocket Handler
+- **WS /api/v1/tasks/{id}/ws** — Real-time bridge between frontend and Runner
+- Validates task ownership + running status before upgrade
+- Bridges WS ↔ gRPC stream with message type translation
+- Sends bootstrap data (system prompt, plugins, env vars) via gRPC StartSession
+- Persists user and assistant messages to database
+
+### Cross-Context Bootstrap
+- BootstrapFetcher queries across bounded contexts (agent_version, plugin_version, env_variable)
+- Decrypts env var values using AES-256-GCM (matching existing envvar pattern)
+- Assembles system prompt, plugin content, and env vars for Runner startup
+
+### Protobuf/gRPC
+- Service definition: `api/proto/runner.proto`
+- Generated code: `api/runnerpb/`
+- Makefile target: `make proto`
+
+### Runner Dockerfile
+- Two-stage build: Go 1.25.5 alpine → Node 22 alpine
+- Installs Claude Code CLI + copies runner binary
+
+## In Progress / Planned
 - **Plan 6:** Marketplace (public Agent/Plugin discovery, install)
 - **Plan 7:** React frontend (Manus-style dual-pane: chat + workspace)
 
