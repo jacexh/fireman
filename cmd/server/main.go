@@ -10,6 +10,7 @@ import (
 	"github.com/jacexh/fireman/internal/pkg/config"
 	"github.com/jacexh/fireman/internal/pkg/database"
 	"github.com/jacexh/fireman/internal/pkg/httpsrv"
+	"github.com/jacexh/fireman/internal/plugin"
 	"github.com/jacexh/fireman/internal/user"
 )
 
@@ -31,6 +32,7 @@ func main() {
 		fx.Provide(httpsrv.NewServer),
 		user.Module,
 		envvar.Module,
+		plugin.Module,
 	)
 
 	app.Run()
