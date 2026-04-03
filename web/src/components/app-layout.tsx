@@ -60,7 +60,7 @@ export function AppLayout() {
           </div>
         </div>
       </aside>
-      <main className="flex-1 overflow-hidden">
+      <main className="flex-1 overflow-auto">
         <Outlet />
       </main>
     </div>
