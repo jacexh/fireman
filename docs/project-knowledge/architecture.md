@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan1-backend-foundation.md"
+triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
 ---
 
 # Architecture
@@ -18,7 +18,7 @@ triggered_by_plan: "2026-04-03-plan1-backend-foundation.md"
 
 ## System Overview
 
-Fireman is an enterprise internal Agent platform. The backend is a Go API server providing REST endpoints for user authentication and environment variable management. Each bounded context (`user`, `envvar`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP interface. Shared infrastructure (config, database, HTTP server) lives in `internal/pkg/`.
+Fireman is an enterprise internal Agent platform. The backend is a Go API server providing REST endpoints for user authentication, environment variable management, and plugin management. Each bounded context (`user`, `envvar`, `plugin`) is self-contained with its own domain model, application handlers, infrastructure implementations, and HTTP interface. Shared infrastructure (config, database, HTTP server) lives in `internal/pkg/`.
 
 ## Layers
 
@@ -75,7 +75,7 @@ Fireman is an enterprise internal Agent platform. The backend is a Go API server
 **HTTP Server:**
 - Location: [`cmd/server/main.go`]
 - Triggers: Process start
-- Responsibilities: Load config, wire fx app (database engine, HTTP server, user module, envvar module), run
+- Responsibilities: Load config, wire fx app (database engine, HTTP server, user module, envvar module, plugin module), run
 
 ## Error Handling
 

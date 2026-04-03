@@ -1,7 +1,7 @@
 ---
 last_updated: 2026-04-03
 updated_by: superpowers-memory:update
-triggered_by_plan: "2026-04-03-plan1-backend-foundation.md"
+triggered_by_plan: "2026-04-03-plan2-plugin-management.md"
 ---
 
 # Conventions
@@ -13,7 +13,8 @@ triggered_by_plan: "2026-04-03-plan1-backend-foundation.md"
 - **Repository `Save()` covers insert AND update** — Version==0 means new (insert + set version=1); Version>0 means update with optimistic lock check
 - **QueryRepository is defined in `application/` layer** — not in `domain/`; it returns DTOs, not domain entities
 - **Encryptor/TokenService interfaces live in `application/`** — infrastructure implements them
-- **No cross-bounded-context imports** — `internal/user` and `internal/envvar` never import each other
+- **No cross-bounded-context imports** — `internal/user`, `internal/envvar`, and `internal/plugin` never import each other
+- **Domain timestamps use `time.Time`** — converter layer handles `time.Time` ↔ `database.Timestamp` conversion
 
 ## Database Standards
 
