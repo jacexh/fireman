@@ -112,6 +112,8 @@ export function useTaskWebSocket(taskId: string) {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
     const url = `${protocol}//${window.location.host}/api/v1/tasks/${taskId}/ws${token ? `?token=${encodeURIComponent(token)}` : ""}`;
 
+    streamBuf.current = "";
+    setStreamingText("");
     setStatus("connecting");
     const ws = new WebSocket(url);
     wsRef.current = ws;
@@ -142,6 +144,7 @@ export function useTaskWebSocket(taskId: string) {
     if (wsRef.current) {
       wsRef.current.close();
       wsRef.current = null;
+      setStatus("disconnected");
     }
   }, []);
 
