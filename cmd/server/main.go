@@ -8,6 +8,7 @@ import (
 
 	"github.com/jacexh/fireman/internal/agent"
 	"github.com/jacexh/fireman/internal/envvar"
+	"github.com/jacexh/fireman/internal/marketplace"
 	"github.com/jacexh/fireman/internal/pkg/config"
 	"github.com/jacexh/fireman/internal/pkg/database"
 	"github.com/jacexh/fireman/internal/pkg/httpsrv"
@@ -37,6 +38,7 @@ func main() {
 		plugin.Module,
 		agent.Module,
 		task.Module,
+		marketplace.Module,
 	)
 
 	app.Run()
