@@ -13,6 +13,17 @@ type Config struct {
 	Auth       AuthConfig       `yaml:"auth"`
 	Encryption EncryptionConfig `yaml:"encryption"`
 	Task       TaskConfig       `yaml:"task"`
+	Kubernetes KubernetesConfig `yaml:"kubernetes"`
+}
+
+type KubernetesConfig struct {
+	InCluster    bool   `yaml:"in_cluster"`
+	Kubeconfig   string `yaml:"kubeconfig"`
+	Namespace    string `yaml:"namespace"`
+	RunnerImage  string `yaml:"runner_image"`
+	StorageClass string `yaml:"storage_class"`
+	StorageSize  string `yaml:"storage_size"`
+	GRPCPort     int32  `yaml:"grpc_port"`
 }
 
 type ServerConfig struct {

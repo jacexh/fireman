@@ -15,3 +15,12 @@ encryption:
 
 task:
   default_expiry: "168h"
+
+kubernetes:
+  in_cluster: false
+  kubeconfig: ""
+  namespace: "fireman"
+  runner_image: "fireman/runner:latest"
+  storage_class: "standard"
+  storage_size: "10Gi"
+  grpc_port: 50051
