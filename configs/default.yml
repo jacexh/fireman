@@ -12,3 +12,6 @@ auth:
 
 encryption:
   key: "a]very$ecretKey!32bytesLong!!!!!"
+
+task:
+  default_expiry: "168h"

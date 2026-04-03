@@ -12,6 +12,7 @@ type Config struct {
 	Database   DatabaseConfig   `yaml:"database"`
 	Auth       AuthConfig       `yaml:"auth"`
 	Encryption EncryptionConfig `yaml:"encryption"`
+	Task       TaskConfig       `yaml:"task"`
 }
 
 type ServerConfig struct {
@@ -39,6 +40,18 @@ func (a AuthConfig) GetTokenExpiry() time.Duration {
 
 type EncryptionConfig struct {
 	Key string `yaml:"key"`
+}
+
+type TaskConfig struct {
+	DefaultExpiry string `yaml:"default_expiry"`
+}
+
+func (t TaskConfig) GetDefaultExpiry() time.Duration {
+	d, err := time.ParseDuration(t.DefaultExpiry)
+	if err != nil {
+		return 7 * 24 * time.Hour // default: 7 days
+	}
+	return d
 }
 
 func Load(path string) (*Config, error) {
