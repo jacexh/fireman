@@ -176,9 +176,9 @@ export interface EnvVar {
   id: string;
   key: string;
   maskedValue: string;
-  scope: string;
-  createdAt: string;
-  updatedAt: string;
+  scope: number;
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface CreateEnvVarRequest {

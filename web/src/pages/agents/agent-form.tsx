@@ -13,7 +13,7 @@ export default function AgentFormPage() {
   const isEdit = id !== undefined && id !== "new";
   const navigate = useNavigate();
 
-  const { data: existing } = useAgent(isEdit ? id! : "");
+  const { data: existing } = useAgent(isEdit ? id : "");
   const createAgent = useCreateAgent();
   const updateAgent = useUpdateAgent(id ?? "");
 

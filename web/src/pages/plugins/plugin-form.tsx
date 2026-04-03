@@ -18,7 +18,7 @@ export default function PluginFormPage() {
   const isEdit = id !== undefined && id !== "new";
   const navigate = useNavigate();
 
-  const { data: existing } = usePlugin(isEdit ? id! : "");
+  const { data: existing } = usePlugin(isEdit ? id : "");
   const createPlugin = useCreatePlugin();
   const updatePlugin = useUpdatePlugin(id ?? "");
 

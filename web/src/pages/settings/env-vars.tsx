@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Plus, Trash2 } from "lucide-react";
 import { useEnvVars, useCreateEnvVar, useDeleteEnvVar } from "@/hooks/use-env-vars";
 import { ApiClientError } from "@/lib/api-client";
+import { formatTimestamp } from "@/lib/utils";
 
 export default function EnvVarsPage() {
   const { data: envVars, isLoading } = useEnvVars();
@@ -94,8 +95,8 @@ export default function EnvVarsPage() {
               <TableRow key={ev.id}>
                 <TableCell className="font-mono font-medium">{ev.key}</TableCell>
                 <TableCell className="font-mono text-muted-foreground">{ev.maskedValue}</TableCell>
-                <TableCell>{ev.scope === "0" ? "Global" : "Per-Task"}</TableCell>
-                <TableCell className="text-muted-foreground">{ev.createdAt}</TableCell>
+                <TableCell>{ev.scope === 0 ? "Global" : "Per-Task"}</TableCell>
+                <TableCell className="text-muted-foreground">{formatTimestamp(ev.createdAt)}</TableCell>
                 <TableCell>
                   <Button variant="ghost" size="icon" onClick={() => deleteEnvVar.mutate(ev.id)}>
                     <Trash2 className="h-4 w-4" />
